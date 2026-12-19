@@ -34,7 +34,8 @@ def require_login(request: Request) -> None:
 
 
 def address_of(request: Request) -> str:
-    return request.client.host if request.client else ""
+    # Vercel puts the visitor's address in this header.
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "")
 
 
 def recent_failures(address: str) -> tuple[int, int]:

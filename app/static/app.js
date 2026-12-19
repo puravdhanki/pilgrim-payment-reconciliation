@@ -4,6 +4,7 @@ const $ = (s, root = document) => root.querySelector(s);
 async function call(url, options) {
   const r = await fetch(url, options);
   if (r.status === 401) { location.href = "/login"; throw new Error("Log in again."); }
+  if (r.status === 413) throw new Error("These files are over 4.5 MB together. Upload them in smaller groups.");
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Something went wrong. Try again.");
   return body;

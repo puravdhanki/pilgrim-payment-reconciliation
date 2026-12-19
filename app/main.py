@@ -8,15 +8,14 @@ from fastapi.staticfiles import StaticFiles
 
 from app import api, auth, pages, webhooks
 from app.config import required
-from app.db import get_engine
-from app.models import Base
+from app.db import create_tables, get_engine
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     for name in ("WEBHOOK_SECRET", "APP_PASSWORD", "SESSION_SECRET"):
         required(name)  # refuse to start half-configured
-    Base.metadata.create_all(get_engine())
+    create_tables(get_engine())
     yield
 
 

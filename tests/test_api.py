@@ -121,9 +121,9 @@ def test_one_bad_file_does_not_block_the_others(client):
 
 
 def test_oversized_upload_is_refused(client):
-    big = b"x" * (10 * 1024 * 1024 + 1)
+    big = b"x" * (4 * 1024 * 1024 + 1)
     body = client.post("/api/uploads", files=[("files", ("big.csv", big, "text/csv"))]).json()
-    assert "10 MB" in body["files"][0]["error"]
+    assert "4 MB" in body["files"][0]["error"]
 
 
 @pytest.mark.parametrize("path", ["/", "/?month=2026-11", "/exceptions?month=2026-11",

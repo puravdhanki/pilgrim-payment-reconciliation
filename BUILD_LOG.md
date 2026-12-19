@@ -48,6 +48,7 @@ Expected comes from store orders and received comes from bank credits. They are 
 | Files beat webhooks for the same payment | Latest wins | The export is the gateway's final record. Webhooks fill in what files do not have yet |
 | Judge lateness from the last date in the bank statement | Today's date | Running the same files next week gives the same answer. New files move the date forward |
 | Postgres on Neon | Supabase | Free Supabase projects pause when idle, which could break the link during review |
+| Vercel, Singapore region | Render | Neon connects to it directly, and Render's free server goes to sleep when idle |
 | Server-rendered pages | React | Four pages do not need a build step, and there is less to explain and break |
 
 ## 4. Cases handled
@@ -116,6 +117,8 @@ I built this with Claude Code, test first. November passing was not enough: most
 - Two months cannot share order IDs. If they do, the data must be cleared first.
 - If a corrected settlement or COD file drops a row, the old row stays. Bank statements do not have this problem.
 - If a later month's files are loaded, COD cash still missing from the earlier month becomes overdue there. That is correct, but it changes the earlier month's count.
+- One upload can be at most 4.5 MB in total, which is Vercel's limit. November's nine files are 1.4 MB.
+- The wrong-password counter is kept in memory, so each running copy of the server counts separately.
 - The grace periods are constants in `ledger.py`, not settings on a page.
 
 **Next:** alerts by email or Slack when a large exception appears, user accounts with an audit trail, Cashfree's API beside Razorpay's, and letting finance edit the grace periods.
@@ -124,7 +127,7 @@ I built this with Claude Code, test first. November passing was not enough: most
 
 | Item | Monthly cost |
 |---|---|
-| Render web service, free plan | ₹0 |
+| Vercel, Hobby plan | ₹0 |
 | Neon Postgres, free plan | ₹0 |
 | Razorpay API, test mode | ₹0 |
 | AI calls while running | ₹0, the app makes none |

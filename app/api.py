@@ -21,7 +21,7 @@ from app.recon.service import latest_run, months_with_orders, run_month, rupees,
 router = APIRouter(prefix="/api", dependencies=[Depends(require_login)])
 Db = Annotated[Session, Depends(get_session)]
 Month = Annotated[str, Query(pattern=r"^20\d\d-(0[1-9]|1[0-2])$", examples=["2026-11"])]
-MAX_FILE = 10 * 1024 * 1024
+MAX_FILE = 4 * 1024 * 1024  # Vercel refuses requests over 4.5 MB
 MONEY = {"amount", "total", "net", "fees", "collected", "remitted"}
 
 
@@ -64,7 +64,7 @@ def upload(files: list[UploadFile], session: Db):
         try:
             data = f.file.read(MAX_FILE + 1)
             if len(data) > MAX_FILE:
-                raise ParseError(0, "", "The file is larger than 10 MB.")
+                raise ParseError(0, "", "The file is larger than 4 MB.")
             r = ingest(session, name, data)
             results[index] = {"file": name, "ok": True, "kind": r.kind, "inserted": r.inserted, "updated": r.updated,
                               "unchanged": r.unchanged}
