@@ -31,6 +31,9 @@ CATALOG = {
     "REFUND_EXCEEDS_PAYMENT": Kind("Refunded more than was paid", "Recover the extra amount."),
     "AMOUNT_MISMATCH": Kind("Paid amount differs from order", "Check for an edited order or a discount error."),
     "SETTLEMENT_DEDUCTION_MISMATCH": Kind("Wrong amount settled", "Ask the gateway to correct the deduction."),
+    "UNKNOWN_DEDUCTION": Kind("Unexplained deduction", "Ask the gateway what it was for."),
+    "UNMATCHED_BANK_CREDIT": Kind("Bank credit nobody can place", "Ask the sender which settlement it belongs to."),
+    "PAID_ORDER_STILL_PENDING": Kind("Paid but order still pending", "Mark the order paid and ship it."),
 }
 LARGE = 5_000_00  # paise
 

@@ -69,3 +69,18 @@ def test_two_months_side_by_side(november):
     expected = {k: n for k, (n, _) in EXPECTED.items()}
     assert {k: n for k, n in counts(octo).items() if k != "COD_NOT_REMITTED"} \
         == {k: n for k, n in expected.items() if k != "COD_NOT_REMITTED"}
+
+
+@pytest.mark.parametrize("missing", ["settlement_items", "remittances", "refunds", "bank_lines"])
+def test_file_missing_for_the_new_month_is_a_notice(november, missing):
+    """The other month's files must not make this month look complete."""
+    old = shifted(november)  # October is complete; November lacks one file
+    both = Dataset(*[getattr(old, f) + ([] if f == missing else getattr(november, f))
+                     for f in Dataset.__dataclass_fields__])
+    result = reconcile(both, "2026-11")
+    extra = counts(result) - Counter({k: n for k, (n, _) in EXPECTED.items()})
+    allowed = {"DUPLICATE_PAYMENT": 4} if missing == "refunds" else {}  # refunds unknown, so still open
+    assert dict(extra) == allowed
+    assert result.totals.difference == 0
+    word = {"settlement_items": "settlement", "remittances": "COD", "refunds": "refund", "bank_lines": "bank"}[missing]
+    assert any(word in n for n in result.notices), result.notices

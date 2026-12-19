@@ -45,4 +45,5 @@ Interactive docs are at `/docs`. Every `/api` route needs the login cookie.
 | `PATCH /api/exceptions/{id}` | Mark resolved or reopen, with a note |
 | `GET /api/orders/{id}/trail` | One order from store to bank |
 | `POST /api/runs?month=` | Reconcile again |
+| `POST /api/reset` | Deletes all loaded data, after typing DELETE |
 | `POST /api/sync/razorpay?month=` | Fetch payments from Razorpay test mode |

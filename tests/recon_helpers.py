@@ -46,8 +46,8 @@ def dispute(status="lost", amount=10000, day=12):
     return Chargeback("disp_1", "razorpay", "pay_1", amount, status, date(2026, 11, day))
 
 
-def remit(amount=10000, collected=10000, order_id="PG1", awb="AWB1", ref="REM1", day=12):
-    return CodRemittance("Delhivery", awb, order_id, collected, amount, ref, date(2026, 11, day))
+def remit(amount=10000, collected=10000, order_id="PG1", awb="AWB1", ref="REM1", day=12, month=11):
+    return CodRemittance("Delhivery", awb, order_id, collected, amount, ref, date(2026, month, day))
 
 
 def data(orders=(), payments=(), refunds=(), chargebacks=(), items=(), remits=(), bank=()):

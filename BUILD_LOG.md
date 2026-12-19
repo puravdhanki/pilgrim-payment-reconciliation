@@ -35,7 +35,7 @@ Order ID → payment ID → settlement item → settlement batch → UTR in the 
 | Less money we hold that is not ours | 13,249.30 |
 | **Unexplained** | **0.00** |
 
-Expected comes from store orders and received comes from bank credits. They are worked out separately, so anything the rules fail to explain would show up as a difference.
+Expected comes from store orders and received comes from bank credits. They are worked out separately, so any gap between them that no rule explains shows up as a difference. Problems that do not move our total, such as a bank credit nobody can place, need their own rule.
 
 ## 3. Key decisions
 
@@ -46,7 +46,7 @@ Expected comes from store orders and received comes from bank credits. They are 
 | Integer paise | Floats, decimals | Razorpay sends paise and Cashfree rupees. Floats lose paise |
 | Re-run the whole month each time | Update results step by step | 15,000 rows take about a second. It is far simpler and cannot drift |
 | Files beat webhooks for the same payment | Latest wins | The export is the gateway's final record. Webhooks fill in what files do not have yet |
-| Judge lateness from the last date in the bank statement | Today's date | A month gives the same answer whenever it is run |
+| Judge lateness from the last date in the bank statement | Today's date | Running the same files next week gives the same answer. New files move the date forward |
 | Postgres on Neon | Supabase | Free Supabase projects pause when idle, which could break the link during review |
 | Server-rendered pages | React | Four pages do not need a build step, and there is less to explain and break |
 
@@ -80,9 +80,9 @@ Expected comes from store orders and received comes from bank credits. They are 
 
 **Webhooks**: forged, unsigned, repeated, out of order, malformed, and the same payment resent under a new event ID.
 
-**Cases the brief did not mention**: an order paid in parts, a refund that failed and was then retried, a payment settled twice or with the wrong fee, refunds larger than the payment, COD sent in two transfers, a batch that spans two months, a missing or renamed column, the same file uploaded twice, a corrected file, and formulas hidden in CSV cells.
+**Cases the brief did not mention**: an order paid in parts, a refund that failed and was then retried, a payment settled twice or with the wrong fee, refunds larger than the payment, COD sent in two transfers, a batch that spans two months, a deduction or bank credit no file explains, a paid order still marked pending, a missing or renamed column, the same file uploaded twice, a corrected bank statement, and formulas hidden in CSV cells.
 
-**Missing files** give a notice such as "No bank statement is loaded", not thousands of false alarms.
+**Missing files** give a notice such as "No bank statement for this month is loaded", not thousands of false alarms. This is judged per month, so November's files never make December look complete.
 
 ### Assumptions
 
@@ -93,10 +93,16 @@ Expected comes from store orders and received comes from bank credits. They are 
 
 ## 5. What didn't work, and where the AI was corrected
 
-I built this with Claude Code. Tests were written before the code for each part.
+I built this with Claude Code, test first. November passing was not enough: most faults only appeared with other data.
 
 - **The export gap was detected wrongly at first.** The code decided which months an export covers by looking at the dates in it. One stray payment from 31 October UTC made it think October was covered, and 22 good orders were flagged as unpaid. The November test caught it. A month now needs a real share of the rows before it counts as covered.
 - **A two-month test found the same bug in another form.** With October's file also loaded, those 22 orders were flagged again. The fix uses evidence: if the gateway settled payments we have no row for, the files have a hole.
+- **A fresh AI reviewer then read the whole branch and found real faults**, mostly about a second month. Each one was reproduced with a failing test before it was fixed. The main ones:
+  - A corrected bank statement was added on top of the old one, which doubled the money received. The running balance was part of each line's identity, and one correction changes every later balance.
+  - A new month that reuses order IDs would have overwritten the old month. The app now refuses it and explains why.
+  - If one of the new month's files was missing, the old month's files made the app think it was loaded, giving thousands of false alarms.
+  - A refund that failed twice was counted as owed twice.
+- **The tie-out was then tested on 20,000 random datasets**, not only on November.
 - **The first database choice was changed** from Supabase to Neon, because of idle pausing.
 - **An early definition of "expected" did not tie out** until money held for customers was treated as its own group and subtracted.
 
@@ -107,6 +113,9 @@ I built this with Claude Code. Tests were written before the code for each part.
 - Every run loads all months into memory. That is fine for a few years of data at this size, then it needs a date window.
 - Tables are created at start-up. Changing them later needs a migration tool such as Alembic.
 - If a payout file is never uploaded, the app says so but does not chase anyone.
+- Two months cannot share order IDs. If they do, the data must be cleared first.
+- If a corrected settlement or COD file drops a row, the old row stays. Bank statements do not have this problem.
+- If a later month's files are loaded, COD cash still missing from the earlier month becomes overdue there. That is correct, but it changes the earlier month's count.
 - The grace periods are constants in `ledger.py`, not settings on a page.
 
 **Next:** alerts by email or Slack when a large exception appears, user accounts with an audit trail, Cashfree's API beside Razorpay's, and letting finance edit the grace periods.

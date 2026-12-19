@@ -1,5 +1,8 @@
 """Each rule: one case it must catch and a lookalike it must not."""
+from datetime import date
+
 from app.recon.engine import reconcile
+from app.recon.types import BankLine
 from tests.recon_helpers import (at, credit, data, dispute, end_of_statement, item, order, payment, refund,
                                  remit)
 
@@ -156,7 +159,7 @@ def test_cod_short_and_partial_remittances():
 
 def test_cod_overdue_after_ten_days():
     other = order("PG0", method="cod", status="pending")
-    base = dict(remits=[remit(order_id="PG0")], **COD, bank=[credit(10000, "REM1", 12)])
+    base = dict(remits=[remit(order_id="PG0", day=9, month=12)], **COD, bank=[credit(10000, "REM1", 9, 12)])
     late = order(method="cod", status="pending", delivered=at(28))             # 11 days before 9 Dec
     assert found(healthy(orders=[other, late], **base)) == [("COD_NOT_REMITTED", "PG1", "", 10000)]
     on_time = order(method="cod", status="pending", delivered=at(29, 0, minute=5))  # exactly 10 days
@@ -194,3 +197,93 @@ def test_missing_files_give_notices_not_false_alarms():
 def test_empty_dataset():
     from app.recon.types import Dataset
     assert reconcile(Dataset(), "2026-11").issues == []
+
+
+# ---- found in review ----
+
+def test_split_batch_shortage_belongs_to_the_month_with_most_of_it():
+    """One November refund inside a December batch must not move December's shortage."""
+    d = data([order(), order("PG2", day=5, month=12, total=50000)],
+             [payment(), payment("pay_2", "PG2", day=5, month=12, amount=50000)],
+             refunds=[refund(amount=1000)],
+             items=[item(), item("pay_2", 50000, day=7, month=12, batch="b2"),
+                    item("rfnd_1", -1000, "refund", 7, 12, batch="b2")],
+             bank=[credit(NET), credit(50000 - 236 - 1000 - 250, "UTR_b2", 7, 12)])
+    assert found(d, "2026-12") == [("SETTLEMENT_SHORT_IN_BANK", "", "b2", 250)]
+    assert found(d, "2026-11") == []
+
+
+def test_short_credit_in_the_last_days_of_the_statement():
+    d = healthy(items=[item(day=9, month=12)], bank=[credit(NET - 500, day=9, month=12)])
+    assert found(d) == [("SETTLEMENT_SHORT_IN_BANK", "", "setl_1", 500)]
+
+
+def test_refund_that_failed_twice_is_owed_once():
+    two = [refund(status="failed"), refund("rfnd_2", status="failed", day=12)]
+    assert found(healthy(refunds=two)) == [("REFUND_FAILED", "PG1", "pay_1", 10000)]
+    on_dup = [refund("a", "pay_2", status="failed"), refund("b", "pay_2", status="failed", day=12)]
+    assert found(healthy(**TWICE, refunds=on_dup, bank=[credit(2 * NET)])) == [("REFUND_FAILED", "PG1", "pay_2", 10000)]
+
+
+def test_failed_refund_then_smaller_one_leaves_the_rest_owed():
+    d = healthy(refunds=[refund(status="failed"), refund("rfnd_2", amount=4000, day=12)],
+                items=[item(), item("rfnd_2", -4000, "refund", 13, batch="b2"), item("pay_0", batch="b2")],
+                payments=[payment(), payment("pay_0", "PG0")], orders=[order(), order("PG0")],
+                bank=[credit(NET), credit(NET - 4000, "UTR_b2", 13)])
+    assert found(d) == [("REFUND_FAILED", "PG1", "pay_1", 6000)]
+
+
+def test_deduction_nobody_recorded():
+    d = healthy(items=[item(), item("disp_9", -5000, "adjustment")], bank=[credit(NET - 5000)])
+    assert found(d) == [("UNKNOWN_DEDUCTION", "", "disp_9", 5000)]
+
+
+def test_gateway_and_courier_credits_that_match_nothing():
+    stray = [BankLine(date(2026, 11, 7), "NEFT/UTR999/RAZORPAY SOFTWARE PVT LTD", 700, 0),
+             BankLine(date(2026, 11, 7), "NEFT/UTR998/SOME CUSTOMER", 800, 0)]
+    assert found(healthy(bank=[credit(NET), *stray])) == [("UNMATCHED_BANK_CREDIT", "", "UTR999", 700)]
+
+
+def test_captured_payment_on_an_order_still_pending():
+    assert found(healthy(orders=[order(status="pending")])) == [("PAID_ORDER_STILL_PENDING", "PG1", "pay_1", 10000)]
+
+
+def test_refunded_order_with_only_part_refunded():
+    d = healthy(orders=[order(status="refunded")],
+                refunds=[refund(amount=1000), refund("z", "pay_z", "PGZ", 1, "failed", 30)],
+                items=[item(), item("rfnd_1", -1000, "refund")], bank=[credit(NET - 1000)])
+    assert ("REFUND_NOT_FOUND", "PG1", "pay_1", 9000) in found(d)
+
+
+def test_paid_order_with_blank_gateway():
+    d = healthy(orders=[order(), order("PG2", gateway="")])
+    assert found(d) == [("PAID_ORDER_NO_PAYMENT", "PG2", "", 10000)]
+
+
+def test_cod_for_an_unknown_order_is_mentioned():
+    r = run(healthy(remits=[remit(order_id="PG77")], bank=[credit(NET), credit(10000, "REM1", 12)]))
+    assert any("COD" in n and "not in the store" in n for n in r.notices)
+
+
+def test_parcel_remitted_short_is_flagged_before_day_eleven():
+    o = order(method="cod", status="pending", delivered=at(1, month=12))
+    d = healthy(orders=[o], remits=[remit(4000, 10000, day=5, month=12)], **COD, bank=[credit(4000, "REM1", 5, 12)])
+    assert found(d) == [("COD_SHORT_REMITTED", "PG1", "AWB1", 6000)]
+
+
+def test_second_part_of_a_split_remittance_is_still_in_transit():
+    o = order(method="cod", status="pending", delivered=at(1, month=12))
+    r = run(healthy(orders=[o], remits=[remit(4000, 4000, day=5, month=12)], **COD, bank=[credit(4000, "REM1", 5, 12)]))
+    assert (r.issues, r.totals.in_transit) == ([], 6000)
+
+
+def test_small_refund_does_not_decide_which_charge_is_the_extra():
+    d = healthy(**TWICE, refunds=[refund(amount=1000)],
+                bank=[credit(2 * NET)])
+    assert found(d) == [("DUPLICATE_PAYMENT", "PG1", "pay_2", 10000)]
+
+
+def test_wrong_amount_then_right_amount():
+    d = healthy(payments=[payment(amount=5000), payment("pay_2", hour=13)],
+                items=[item(amount=5000), item("pay_2")], bank=[credit(15000 - 472)])
+    assert found(d) == [("DUPLICATE_PAYMENT", "PG1", "pay_1", 5000)]

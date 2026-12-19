@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from functools import cached_property
 
-from app.recon.types import Dataset, Order, Payment, Refund, SettlementItem
+from app.recon.types import BankLine, Dataset, Order, Payment, Refund, SettlementItem
 
 IST = timezone(timedelta(hours=5, minutes=30))
 CLAIMS_PAID = {"paid", "refunded", "partially_refunded"}
@@ -48,8 +48,12 @@ class Batch:
 
     @property
     def owner(self) -> str | None:
-        """The month that reports a partial shortage: the earliest one in the batch."""
-        return min((m for m, _ in self.parts if m), default=None)
+        """The month that reports a partial shortage: the one with most of the batch's money."""
+        size = Counter()
+        for month, net in self.parts:
+            if month:
+                size[month] += abs(net)
+        return min(size, key=lambda m: (-size[m], m), default=None)
 
 
 class Ledger:
@@ -71,7 +75,11 @@ class Ledger:
         self.remits = defaultdict(list)
         for c in sorted(ds.remittances, key=lambda c: c.remittance_date):
             self.remits[c.order_id].append(c)
-        self.settled_gateways = {i.gateway for i in ds.settlement_items}
+        self.settled_up_to: dict[str, date] = {}
+        for i in ds.settlement_items:
+            self.settled_up_to[i.gateway] = max(i.settled_on, self.settled_up_to.get(i.gateway, i.settled_on))
+        first = date.fromisoformat(month + "-01")
+        self.month_end = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         self.orders = [o for o in ds.orders if month_of(ist_day(o.created_at)) == month]
 
     # ---- dates ----
@@ -85,6 +93,33 @@ class Ledger:
                 + [i.settled_on for i in self.ds.settlement_items]
                 + [c.remittance_date for c in self.ds.remittances])
         return max(days, default=date.fromisoformat(self.month + "-01"))
+
+    # Other months share the database, so "is this file loaded?" is asked per month: either it
+    # holds something of this month, or it reaches past the month's end.
+
+    @cached_property
+    def settled_gateways(self) -> set[str]:
+        """Gateways whose settlements for this month are loaded."""
+        used = {p.gateway for p in self.month_payments if self.items.get((p.gateway, "payment", p.payment_id))}
+        return used | {g for g, last in self.settled_up_to.items() if last >= self.month_end}
+
+    @cached_property
+    def remitted_up_to(self) -> date | None:
+        return max((c.remittance_date for c in self.ds.remittances), default=None)
+
+    @cached_property
+    def remittances_loaded(self) -> bool:
+        return any(o.order_id in self.remits for o in self.orders)
+
+    @cached_property
+    def refunds_loaded(self) -> bool:
+        latest = max((ist_day(r.created_at) for r in self.ds.refunds), default=None)
+        return bool(self.month_refunds) or (latest is not None and latest >= self.month_end - timedelta(days=3))
+
+    @cached_property
+    def bank_loaded(self) -> bool:
+        return bool(self.ds.bank_lines) and (self.as_of >= self.month_end or any(
+            b.owner == self.month and b.ref in self.bank for b in self.batches))
 
     def payment_month(self, p: Payment) -> str:
         o = self.order.get(p.order_id)
@@ -129,9 +164,8 @@ class Ledger:
         caps = self.captures(o.order_id)
         if len(caps) < 2 or sum(p.amount for p in caps) == o.total:  # one payment, or paid in parts
             return caps, []
-        # The charge finance already refunded is the extra one, so keep another.
-        untouched = [p for p in caps if not self.refunds_on.get((p.gateway, p.payment_id))]
-        keep = (untouched or caps)[0]
+        # Keep the first charge of the right amount, unless finance chose that one to refund in full.
+        keep = min(caps, key=lambda p: (self.refund_attempted(p) >= p.amount, p.amount != o.total, p.created_at))
         return [keep], [p for p in caps if p is not keep]
 
     @cached_property
@@ -166,9 +200,14 @@ class Ledger:
 
     def export_covers(self, o: Order) -> bool:
         """Would this order's payment appear in a payments file we have loaded?"""
+        if o.gateway not in SETTLEMENT_LAG:  # the store did not say which gateway took the payment
+            return bool(self._covered)
         at_edge = self._export_month(o.gateway, o.created_at) != month_of(ist_day(o.created_at))
-        if at_edge and any(i.gateway == o.gateway and i.item_type == "payment" for i in self.unknown_items):
-            return False  # the gateway settled payments we have no row for, so the files have a hole here
+        if at_edge and (o.gateway not in self.settled_gateways or any(
+                i.gateway == o.gateway and i.item_type == "payment" for i in self.unknown_items)):
+            # The gateway settled payments we have no row for, so the files have a hole here.
+            # Without this month's settlements we cannot tell, so do not accuse anyone.
+            return False
         return all((o.gateway, self._export_month(o.gateway, t)) in self._covered
                    for t in (o.created_at, o.created_at + CHECKOUT_TIME))
 
@@ -186,8 +225,10 @@ class Ledger:
         return [i for i in self.ds.settlement_items if not self.is_known(i) and self.item_month(i) == self.month]
 
     def is_overdue(self, p: Payment) -> bool:
+        taken = ist_day(p.created_at)
         return (p.gateway in self.settled_gateways
-                and (self.as_of - ist_day(p.created_at)).days > GATEWAY_GRACE_DAYS)
+                and taken + timedelta(days=SETTLEMENT_LAG.get(p.gateway, 1)) <= self.settled_up_to[p.gateway]
+                and (self.as_of - taken).days > GATEWAY_GRACE_DAYS)
 
     def agreed_fees(self, p: Payment) -> int:
         """Webhooks carry no fee, so fall back to what the settlement charged."""
@@ -196,32 +237,58 @@ class Ledger:
             return items[0].fee + items[0].tax if items else 0
         return p.fee + p.tax
 
+    @cached_property
+    def unknown_deductions(self) -> list[SettlementItem]:
+        """Money a gateway took for a refund or dispute that no file explains."""
+        return [i for i in self.unknown_items if i.net < 0
+                and (i.item_type == "adjustment" or (i.item_type == "refund" and self.refunds_loaded))]
+
     # ---- refunds ----
 
     @cached_property
     def month_refunds(self) -> list[Refund]:
         return [r for r in self.ds.refunds if self.refund_month(r) == self.month]
 
-    def is_retried(self, r: Refund) -> bool:
-        """A failed refund no longer matters once a later attempt went through."""
-        return r.status == "failed" and any(
-            x.status == "processed" and x.created_at > r.created_at and x.amount >= r.amount
-            for x in self.refunds_on[r.gateway, r.payment_id])
+    def failed_refunds_owed(self, gateway: str, payment_id: str) -> dict[str, int]:
+        """Refund ID -> paise the customer is still owed, for refunds that failed on one payment.
+
+        A later attempt for the same amount replaces an earlier failure. The customer is never
+        owed more than the payment less what already reached them.
+        """
+        tries = self.refunds_on.get((gateway, payment_id), [])
+        p = self.payment.get((gateway, payment_id))
+        room = p.amount - self.refunded(p) if p else sum(r.amount for r in tries)
+        owed = {}
+        for n, r in enumerate(tries):
+            if r.status != "failed" or any(
+                    x.amount == r.amount or (x.status == "processed" and x.amount > r.amount) for x in tries[n + 1:]):
+                continue
+            owed[r.refund_id] = max(0, min(r.amount, room))
+            room -= owed[r.refund_id]
+        return owed
+
+    def refund_due(self, r: Refund) -> int:
+        """What this refund is worth to the customer: its amount, or what is still owed if it failed."""
+        if r.status == "processed":
+            return r.amount
+        if not r.payment_id:
+            return r.amount
+        return self.failed_refunds_owed(r.gateway, r.payment_id).get(r.refund_id, 0)
 
     def refunded(self, p: Payment) -> int:
         return sum(r.amount for r in self.refunds_on.get((p.gateway, p.payment_id), []) if r.status == "processed")
 
     def refund_attempted(self, p: Payment) -> int:
-        return self.refunded(p) + sum(
-            r.amount for r in self.refunds_on.get((p.gateway, p.payment_id), [])
-            if r.status == "failed" and not self.is_retried(r))
+        return self.refunded(p) + sum(self.failed_refunds_owed(p.gateway, p.payment_id).values())
 
     def deducted(self, gateway: str, kind: str, entity_id: str) -> int:
         return -sum(i.net for i in self.items.get((gateway, kind, entity_id), []))
 
-    def refund_is_missing(self, o: Order) -> bool:
-        return (o.financial_status == "refunded" and bool(self.ds.refunds) and bool(self.captures(o.order_id))
-                and not any(r.order_id == o.order_id for r in self.ds.refunds))
+    def refund_not_sent(self, o: Order) -> int:
+        """For an order marked refunded: how much no refund record accounts for."""
+        if o.financial_status != "refunded" or not self.refunds_loaded:
+            return 0
+        return max(0, sum(p.amount - self.refund_attempted(p) for p in self.split(o)[0]))
 
     # ---- cash on delivery ----
 
@@ -236,8 +303,20 @@ class Ledger:
         return sum(c.remitted for c in self.remits.get(o.order_id, []))
 
     def cod_is_overdue(self, o: Order) -> bool:
-        return (bool(self.ds.remittances) and o.delivered_at is not None
-                and (self.as_of - ist_day(o.delivered_at)).days > COD_GRACE_DAYS)
+        """Late, and the courier's file reaches far enough to have shown the money."""
+        if o.delivered_at is None or self.remitted_up_to is None:
+            return False
+        due_by = ist_day(o.delivered_at) + timedelta(days=COD_GRACE_DAYS)
+        return self.as_of > due_by and self.remitted_up_to >= due_by
+
+    def cod_gap(self, o: Order) -> tuple[int, int]:
+        """(missing, still on its way) for a COD order."""
+        gap = max(0, self.cod_due(o) - self.cod_received(o))
+        if self.cod_is_overdue(o):
+            return gap, 0
+        # Cash the courier says it collected but did not pass on is missing whatever the date.
+        held = sum(max(0, c.collected - c.remitted) for c in self.remits.get(o.order_id, []))
+        return min(gap, held), gap - min(gap, held)
 
     # ---- bank ----
 
@@ -255,7 +334,7 @@ class Ledger:
         return min((b.date for b in self.ds.bank_lines), default=None)
 
     def bank_should_show(self, b: Batch) -> bool:
-        return (self.bank_start is not None and b.paid_on >= self.bank_start
+        return (self.bank_loaded and b.paid_on >= self.bank_start
                 and (self.as_of - b.paid_on).days > BANK_GRACE_DAYS)
 
     @cached_property
@@ -273,3 +352,22 @@ class Ledger:
             o = self.order.get(c.order_id)
             batch.parts.append((month_of(ist_day(o.created_at)) if o else None, c.remitted))
         return [b for b in found.values() if any(m == self.month for m, _ in b.parts)]
+
+    @cached_property
+    def unmatched_credits(self) -> list[tuple[BankLine, str, str]]:
+        """(line, sender, reference) for gateway and courier credits no loaded file explains."""
+        known = {i.utr or i.settlement_id for i in self.ds.settlement_items}
+        known |= {c.remittance_ref for c in self.ds.remittances}
+        out = []
+        for b in self.ds.bank_lines:
+            parts = [x.strip() for x in b.narration.split("/")]
+            if b.credit <= 0 or len(parts) < 3 or parts[1] in known or month_of(b.date - timedelta(days=2)) != self.month:
+                continue
+            payer = parts[2].lower()
+            gateway = next((g for g in SETTLEMENT_LAG if g in payer), None)
+            if gateway and gateway in self.settled_gateways and b.date <= self.settled_up_to[gateway]:
+                out.append((b, gateway.title(), parts[1]))
+            elif parts[0].upper() == "IMPS" and "cod" in payer.split() and self.remittances_loaded \
+                    and b.date <= self.remitted_up_to:
+                out.append((b, "a courier", parts[1]))
+        return out
