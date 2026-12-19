@@ -3,11 +3,17 @@
 {% macro bank(b) %}{% if b.status == "received" %}<span class="good">Reached the bank</span>{% else %}<span class="bad">Not in the bank statement</span>{% endif %} <code>{{ b.ref }}</code>{% endmacro %}
 {% block main %}
 <h1>Find an order</h1>
-<form class="filters" method="get"><label>Order or payment ID <input type="search" name="q" value="{{ q }}" required autofocus></label><button class="primary">Find</button></form>
+<p class="lead">Follow one order from the store to the bank and see where its money stopped.</p>
+<form class="filters" method="get"><label>Order or payment ID <input type="search" name="q" size="28" placeholder="For example PG102291" value="{{ q }}" required autofocus></label><button class="primary">Find</button></form>
 {% if q and not trail %}<p>No order or payment matches “{{ q }}”. Check the ID and try again.</p>{% endif %}
+{% if not trail and examples %}
+<h2>Try one of these</h2>
+<ul class="first">{% for e in examples %}<li><div><a href="/orders?q={{ e.order_id | urlencode }}">{{ e.order_id }}</a><br>{{ e.label }}</div><strong>{{ e.amount | inr }}</strong></li>{% endfor %}</ul>
+{% endif %}
 {% if trail %}
 <h2>{{ trail.order_id or "Payment with no order ID" }}</h2>
 {% for e in trail.issues %}<p class="notice"><b>{{ e.label }}, {{ e.amount | inr }}.</b> {{ e.explanation | replace("Rs ", "₹") }}</p>{% endfor %}
+{% if trail.order and not trail.issues %}<p class="notice fine"><b>No problem found with this order.</b></p>{% endif %}
 <ol class="trail">
   <li><h3>Store order</h3>
   {% if trail.order %}{% set o = trail.order %}<p>{{ o.total | inr }}, {{ {"cod": "cash on delivery", "none": "no payment due"}.get(o.payment_method, o.payment_method) }}, marked {{ o.financial_status | replace("_", " ") }}</p>

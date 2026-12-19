@@ -3,16 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log in</title>
+<title>Log in · Payment reconciliation</title>
+<meta name="description" content="Checks that every order was paid and every rupee reached the bank.">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
 </head>
 <body class="login">
-<form method="post" action="/login" class="panel">
-  <h1>Payment reconciliation</h1>
-  <label for="password">Finance team password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <button class="primary">Log in</button>
-</form>
+<main>
+<section class="intro" id="about">
+  <p class="brand"><img src="/static/icon.svg" alt="" width="28" height="28">Payment reconciliation</p>
+  <h1>Did every rupee reach the bank?</h1>
+  <p class="lead">An online store sells about 5,000 orders a month. The money passes through payment gateways and couriers before it reaches the bank, and some goes missing on the way. This app finds it for the finance team.</p>
+
+  <h2>How one ₹1,000 order is checked</h2>
+  <ol class="flow">
+    <li><b>Order</b><span>Customer pays ₹1,000</span></li>
+    <li><b>Gateway</b><span>Keeps ₹23.60 in fees and GST</span></li>
+    <li><b>Settlement</b><span>Sends ₹976.40 in a daily batch</span></li>
+    <li><b>Bank</b><span>Counted only once it is here</span></li>
+  </ol>
+
+  <h2>What you get</h2>
+  <ul>
+    <li>How much should have come in, how much did, and how much is on its way</li>
+    <li>A list of every problem, such as a double charge, a failed refund or a missing transfer</li>
+    <li>The reason for each one and what to do next</li>
+  </ul>
+</section>
+
+<section class="enter">
+  <div class="narrow"><p class="brand"><img src="/static/icon.svg" alt="" width="24" height="24">Payment reconciliation</p><p>Checks that every order was paid and every rupee reached the bank. <a href="#about">How it works</a></p></div>
+  <form method="post" action="/login">
+    <h2>Log in</h2>
+    <label for="password">Password</label>
+    <div class="password">
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus{% if error %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
+      <button type="button" data-show-password aria-controls="password">Show</button>
+    </div>
+    {% if error %}<p class="error" id="login-error" role="alert">{{ error }}</p>{% endif %}
+    <button class="primary">Log in</button>
+    <p class="muted">The finance team shares one password. Reviewing this project? It is in the Reviewer access field of the submission.</p>
+  </form>
+  <p class="muted small">Built for the Pilgrim AI Intern challenge. All orders, customers and payments here are made up.</p>
+</section>
+</main>
 </body>
 </html>

@@ -1,5 +1,7 @@
 # Payment reconciliation
 
+Live: https://pilgrim-payment-reconciliation-xi.vercel.app (the password is in the portal's reviewer-access field)
+
 Tells a finance team, for any month, how much money should have come in, how much reached the bank, what is on its way, and every exception with the reason for it.
 
 Built for the Pilgrim AI Intern challenge, project 02. See [BUILD_LOG.md](BUILD_LOG.md) for the design and [output/exceptions.csv](output/exceptions.csv) for November's exceptions.

@@ -128,7 +128,8 @@ def test_oversized_upload_is_refused(client):
 
 @pytest.mark.parametrize("path", ["/", "/?month=2026-11", "/exceptions?month=2026-11",
                                   "/exceptions?month=2026-11&type=REFUND_FAILED", "/orders",
-                                  "/orders?q=PG102291", "/orders?q=pay_5bvnNByBysqCRi", "/orders?q=nope", "/upload"])
+                                  "/orders?q=PG102291", "/orders?q=pay_5bvnNByBysqCRi", "/orders?q=nope", "/upload", "/guide",
+                                  "/exceptions?month=2026-11&status=resolved"])
 def test_pages_render(client, path):
     r = client.get(path)
     assert r.status_code == 200 and "</html>" in r.text
@@ -136,6 +137,41 @@ def test_pages_render(client, path):
 
 def test_search_text_is_escaped(client):
     assert "<script>x" not in client.get("/orders", params={"q": "<script>x"}).text
+
+
+# ---- a first-time visitor can follow it ----
+
+def test_login_page_says_what_the_app_is_for(env):
+    page = TestClient(app).get("/login").text
+    for words in ("every rupee", "finance team", "Reviewer access", "made up"):
+        assert words in page
+
+
+def test_overview_gives_the_answer_in_words(client):
+    page = client.get("/?month=2026-11").text
+    assert "\u20b953,62,149.86" in page and "Deal with these first" in page
+    assert "\u20b992,102.38" in page  # 1,05,351.68 missing less 13,249.30 that is not ours
+
+
+def test_guide_covers_every_kind_of_problem(client):
+    from html import escape
+
+    from app.recon.catalog import CATALOG
+    page = client.get("/guide").text
+    assert all(escape(kind.label) in page for kind in CATALOG.values())
+
+
+def test_upload_page_lists_all_nine_files(client):
+    from app.ingest.parsers import FORMATS
+    from app.pages import FILES as LISTED
+    assert {f[0] for f in LISTED} == set(FORMATS)
+    assert "Not loaded yet" not in client.get("/upload").text
+
+
+def test_exceptions_filter_by_status(client):
+    assert "Mark resolved" not in client.get("/exceptions?month=2026-11&status=resolved").text.split("<main>")[1] \
+        .replace("Mark resolved when", "")
+    assert client.get("/exceptions?month=2026-11&status=open").text.count("<article") >= 50
 
 
 # ---- found in review ----

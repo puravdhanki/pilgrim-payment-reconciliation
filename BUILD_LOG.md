@@ -48,8 +48,9 @@ Expected comes from store orders and received comes from bank credits. They are 
 | Files beat webhooks for the same payment | Latest wins | The export is the gateway's final record. Webhooks fill in what files do not have yet |
 | Judge lateness from the last date in the bank statement | Today's date | Running the same files next week gives the same answer. New files move the date forward |
 | Postgres on Neon | Supabase | Free Supabase projects pause when idle, which could break the link during review |
+| The app explains itself: plain words, a next step on every problem and a guide page | Assume finance knows every term | A new team member should be able to use it without training |
 | Vercel, Singapore region | Render | Neon connects to it directly, and Render's free server goes to sleep when idle |
-| Server-rendered pages | React | Four pages do not need a build step, and there is less to explain and break |
+| Server-rendered pages | React | Six simple pages do not need a build step, and there is less to explain and break |
 
 ## 4. Cases handled
 

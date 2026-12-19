@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Reconciliation{% endblock %}</title>
+<title>{% block title %}Overview{% endblock %} · Payment reconciliation</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/">Reconciliation</a>
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="24" height="24">Payment reconciliation</a>
   <nav>
-    {% for key, href, text in [("overview", "/", "Overview"), ("exceptions", "/exceptions", "Exceptions"), ("orders", "/orders", "Find an order"), ("upload", "/upload", "Upload files")] %}
+    {% for key, href, text in [("overview", "/", "Overview"), ("exceptions", "/exceptions", "Problems"), ("orders", "/orders", "Find an order"), ("upload", "/upload", "Upload files"), ("guide", "/guide", "Guide")] %}
     <a href="{{ href }}{% if month and key in ('overview', 'exceptions') %}?month={{ month }}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{{ text }}</a>
     {% endfor %}
   </nav>

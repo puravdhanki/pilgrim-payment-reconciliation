@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import queries
@@ -14,12 +14,34 @@ from app.config import setting
 from app.db import get_session
 from app.models import Upload
 from app.recon.catalog import CATALOG
-from app.recon.ledger import IST
+from app.recon.ledger import COD_GRACE_DAYS, GATEWAY_GRACE_DAYS, IST
 from app.recon.service import months_with_orders
 from app.templating import render
 
 router = APIRouter(dependencies=[Depends(require_login)], include_in_schema=False)
 Db = Annotated[Session, Depends(get_session)]
+
+FILES = [  # kind, name, where finance gets it, what it proves
+    ("store_orders", "Store orders", "Online store", "What was sold and how it was paid"),
+    ("razorpay_payments", "Razorpay payments", "Razorpay dashboard", "Which customers paid"),
+    ("cashfree_payments", "Cashfree payments", "Cashfree dashboard", "Which customers paid"),
+    ("razorpay_settlements", "Razorpay settlements", "Razorpay dashboard", "What Razorpay sent, after its fees"),
+    ("cashfree_settlements", "Cashfree settlements", "Cashfree dashboard", "What Cashfree sent, after its fees"),
+    ("refunds", "Refunds", "Both gateways", "Whether customers got their money back"),
+    ("chargebacks", "Chargebacks", "Both gateways", "Payments disputed with the customer's bank"),
+    ("cod_remittances", "COD remittances", "Couriers", "Cash collected and passed on"),
+    ("bank_statement", "Bank statement", "Company bank", "What really arrived"),
+]
+WORDS = [
+    ("Gateway", "A company that takes online payments for the store. Here, Razorpay and Cashfree."),
+    ("Settlement", "The daily batch of money a gateway sends to the bank, after its fees, refunds and chargebacks."),
+    ("UTR", "The reference number of a bank transfer. It links a settlement to a line in the bank statement."),
+    ("COD", "Cash on delivery. The courier collects the cash and sends it to the store later."),
+    ("Remittance", "The batch of COD cash a courier sends to the bank."),
+    ("AWB", "The courier's tracking number for a parcel."),
+    ("Chargeback", "A customer asks their bank to reverse a payment, and the gateway takes the money back."),
+    ("Webhook", "A message a gateway sends the moment something happens, so finance need not wait for a file."),
+]
 
 
 def month_name(month: str) -> str:
@@ -33,6 +55,18 @@ def choose(session: Session, month: str) -> tuple[str, list[tuple[str, str]]]:
     return month, [(m, month_name(m)) for m in available]
 
 
+def money_bar(totals: dict) -> list[tuple[str, float, float]]:
+    """(name, start, width) of each part of the expected money, in percent."""
+    expected, at, parts = totals["expected"], 0.0, []
+    if expected <= 0:
+        return []
+    for name, amount in (("received", totals["received"]), ("transit", totals["in_transit"])):
+        width = min(max(amount / expected * 100, 0), 100 - at)
+        parts.append((name, round(at, 3), round(width, 3)))
+        at += width
+    return [*parts, ("gap", round(at, 3), round(100 - at, 3))]
+
+
 @router.get("/")
 def overview(request: Request, session: Db, month: str = ""):
     month, months = choose(session, month)
@@ -40,6 +74,7 @@ def overview(request: Request, session: Db, month: str = ""):
     if month:
         run = queries.current_run(session, month)
         found = queries.exceptions(session, run)
+        still_open = [e for e in found if e["status"] == "open"]
         groups = defaultdict(lambda: {"count": 0, "open": 0, "amount": 0})
         for e in found:
             g = groups[e["issue_type"]]
@@ -47,30 +82,47 @@ def overview(request: Request, session: Db, month: str = ""):
             g["amount"] += e["amount"]
             g["open"] += e["status"] == "open"
         context |= {"run": run, "t": run.totals, "month_name": month_name(month),
-                    "open": [e for e in found if e["status"] == "open"],
+                    "open": still_open, "urgent": sum(e["urgent"] for e in still_open), "first": still_open[:3],
+                    "gap": run.totals["expected"] - run.totals["received"] - run.totals["in_transit"],
+                    "bar": money_bar(run.totals),
                     "groups": sorted(((CATALOG[k], k, g) for k, g in groups.items()), key=lambda x: -x[2]["amount"])}
     return render(request, "overview.html", **context)
 
 
 @router.get("/exceptions")
-def exceptions_page(request: Request, session: Db, month: str = "", type: str = ""):
+def exceptions_page(request: Request, session: Db, month: str = "", type: str = "", status: str = ""):
     month, months = choose(session, month)
     rows, kinds = [], []
     if month:
         everything = queries.exceptions(session, queries.current_run(session, month))
         kinds = sorted({(e["label"], e["issue_type"]) for e in everything})
-        rows = [e for e in everything if not type or e["issue_type"] == type]
+        rows = [e for e in everything if (not type or e["issue_type"] == type)
+                and (status not in ("open", "resolved") or e["status"] == status)]
     return render(request, "exceptions.html", page="exceptions", month=month, months=months, rows=rows, kinds=kinds,
-                  type=type)
+                  type=type, status=status)
 
 
 @router.get("/orders")
 def orders_page(request: Request, session: Db, q: str = ""):
-    return render(request, "orders.html", page="orders", q=q, trail=queries.trail(session, q) if q.strip() else None)
+    trail = queries.trail(session, q) if q.strip() else None
+    examples = []
+    if not trail:
+        month, _ = choose(session, "")
+        found = queries.exceptions(session, queries.current_run(session, month)) if month else []
+        by_type = {e["issue_type"]: e for e in reversed(found) if e["order_id"]}  # the largest of each type
+        examples = sorted(by_type.values(), key=lambda e: -e["amount"])[:4]
+    return render(request, "orders.html", page="orders", q=q, trail=trail, examples=examples)
+
+
+@router.get("/guide")
+def guide(request: Request):
+    return render(request, "guide.html", page="guide", catalog=CATALOG, words=WORDS,
+                  gateway_days=GATEWAY_GRACE_DAYS, cod_days=COD_GRACE_DAYS)
 
 
 @router.get("/upload")
 def upload_page(request: Request, session: Db):
     history = session.scalars(select(Upload).order_by(Upload.id.desc()).limit(20)).all()
-    return render(request, "upload.html", page="upload", history=history,
+    loaded = dict(session.execute(select(Upload.kind, func.max(Upload.uploaded_at)).group_by(Upload.kind)).tuples().all())
+    return render(request, "upload.html", page="upload", history=history, files=FILES, loaded=loaded,
                   this_month=f"{datetime.now(IST):%Y-%m}", connected=bool(setting("RAZORPAY_KEY_ID")))

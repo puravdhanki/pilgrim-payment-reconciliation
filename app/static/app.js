@@ -15,7 +15,12 @@ document.querySelectorAll("[data-autosubmit]").forEach(el =>
 
 $("[data-search]")?.addEventListener("input", e => {
   const q = e.target.value.trim().toLowerCase();
-  document.querySelectorAll(".issue").forEach(i => { i.hidden = !i.dataset.text.toLowerCase().includes(q); });
+  let none = true;
+  document.querySelectorAll(".issue").forEach(i => {
+    i.hidden = !i.dataset.text.toLowerCase().includes(q);
+    none &&= i.hidden;
+  });
+  $("[data-none]").hidden = !none || !q;
 });
 
 document.querySelectorAll("[data-resolve]").forEach(button => button.addEventListener("click", async () => {
@@ -84,4 +89,11 @@ $("[data-reset]")?.addEventListener("submit", async e => {
                               body: JSON.stringify({confirm: e.target.confirm.value})});
     location.reload();
   } catch (err) { out.textContent = err.message; }
+});
+
+$("[data-show-password]")?.addEventListener("click", e => {
+  const field = $("#password"), show = field.type === "password";
+  field.type = show ? "text" : "password";
+  e.target.textContent = show ? "Hide" : "Show";
+  field.focus();
 });

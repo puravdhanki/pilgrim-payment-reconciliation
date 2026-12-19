@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Guide{% endblock %}
+{% block main %}
+<h1>Guide</h1>
+<p class="lead">What this app does, how to use it and what the words mean.</p>
+
+<h2>Why it exists</h2>
+<p>The finance team has to prove three things: every order was paid, every rupee reached the bank, and every refund reached the customer. Doing that in spreadsheets at month end means problems surface weeks late or never. This app does the matching and shows only what needs a person.</p>
+
+<h2>How to use it</h2>
+<ol class="steps">
+  <li><b><a href="/upload">Upload the month's files.</a></b> Late files can be added whenever they arrive.</li>
+  <li><b><a href="/">Check the overview.</a></b> It shows what came in, what is on its way and what is missing.</li>
+  <li><b><a href="/exceptions">Work through the problems.</a></b> Do the next step, write a note and mark it resolved.</li>
+  <li><b><a href="/orders">Look up an order</a></b> when a customer, gateway or courier asks about it.</li>
+</ol>
+
+<h2>How it decides</h2>
+<ul>
+  <li>Payments are matched by their IDs, never by amount, because many customers pay the same amount.</li>
+  <li>Money counts as received only when it appears in the bank statement.</li>
+  <li>Recent money counts as on its way, not missing. Gateways get {{ gateway_days }} days and couriers get {{ cod_days }} days after delivery.</li>
+  <li>Live gateway messages are accepted only if their signature is correct. Repeats are ignored.</li>
+</ul>
+
+<h2>What the words mean</h2>
+<dl>
+{% for word, meaning in words %}<div><dt>{{ word }}</dt><dd>{{ meaning }}</dd></div>{% endfor %}
+</dl>
+
+<h2>Every problem it can find</h2>
+<div class="scroll"><table>
+<thead><tr><th>Problem</th><th>What to do</th><th>Label in exceptions.csv</th></tr></thead>
+<tbody>{% for key, kind in catalog.items() %}<tr><td><b>{{ kind.label }}</b></td><td>{{ kind.action }}</td><td><code>{{ key }}</code></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

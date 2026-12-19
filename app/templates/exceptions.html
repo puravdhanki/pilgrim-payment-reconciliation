@@ -1,35 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Exceptions{% endblock %}
+{% block title %}Problems{% endblock %}
 {% block main %}
 <div class="head">
-  <div><h1>Exceptions</h1><p class="muted">Urgent means a customer is owed money or the amount is ₹5,000 or more.</p></div>
-  {% if month %}<a class="button" href="/api/exceptions.csv?month={{ month }}">Download CSV</a>{% endif %}
+  <div><h1>Problems to sort out</h1><p class="lead">{% if rows %}{{ rows | length }} {{ "problem" if rows | length == 1 else "problems" }} shown, worth {{ rows | sum(attribute="amount") | inr }}.{% endif %}</p><p class="muted">Urgent means a customer is owed money or the amount is ₹5,000 or more. Mark resolved when the next step is done.</p></div>
+  {% if month %}<a class="button" href="/api/exceptions.csv?month={{ month }}">Download exceptions.csv</a>{% endif %}
 </div>
 {% if not month %}<p>Upload a month's files first. <a href="/upload">Upload files</a></p>
 {% else %}
 <form class="filters" method="get">
   <label>Month <select name="month" data-autosubmit>{% for value, name in months %}<option value="{{ value }}" {% if value == month %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
   <label>Problem <select name="type" data-autosubmit><option value="">All problems</option>{% for label, key in kinds %}<option value="{{ key }}" {% if key == type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Search <input type="search" data-search placeholder="Order, payment or AWB"></label>
+  <label>Show <select name="status" data-autosubmit>{% for value, name in [("", "Open and resolved"), ("open", "Open only"), ("resolved", "Resolved only")] %}<option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Search <input type="search" data-search placeholder="Order or payment ID"></label>
 </form>
 <p class="error" role="alert" data-message hidden></p>
 <div class="list">
 {% for e in rows %}
-<article class="issue {{ e.status }}" data-id="{{ e.id }}" data-text="{{ e.order_id }} {{ e.payment_id }} {{ e.label }} {{ e.explanation }}">
+<article class="issue {{ e.status }}{% if e.urgent %} urgent{% endif %}" data-id="{{ e.id }}" data-text="{{ e.order_id }} {{ e.payment_id }} {{ e.label }} {{ e.explanation }}">
   <div class="issue-head">
-    <h2>{{ e.label }}{% if e.urgent %} <span class="tag">Urgent</span>{% endif %}</h2>
+    <h2>{{ e.label }}{% if e.urgent %} <span class="tag">Urgent</span>{% endif %}{% if e.status == "resolved" %} <span class="tag done">Resolved</span>{% endif %}</h2>
     <strong>{{ e.amount | inr }}</strong>
   </div>
   <p>{{ e.explanation | replace("Rs ", "₹") }}</p>
   <p class="ids">{% if e.order_id %}<span>Order <a href="/orders?q={{ e.order_id | urlencode }}">{{ e.order_id }}</a></span>{% endif %}
     {% if e.payment_id %}<span>Reference <code>{{ e.payment_id }}</code></span>{% endif %}</p>
-  <p><b>Next step:</b> {{ e.action }}</p>
+  <p class="next"><b>Next step</b> {{ e.action }}</p>
   <div class="resolve">
-    <label>Note <input maxlength="500" value="{{ e.note }}" data-note></label>
+    <label>What did you do? (optional) <input maxlength="500" value="{{ e.note }}" data-note></label>
     <button data-resolve="{{ 'open' if e.status == 'resolved' else 'resolved' }}">{{ "Reopen" if e.status == "resolved" else "Mark resolved" }}</button>
   </div>
 </article>
-{% else %}<p>Nothing to show here.</p>{% endfor %}
+{% else %}<p>No problems match these filters. <a href="/exceptions?month={{ month }}">Show all</a></p>{% endfor %}
 </div>
+<p data-none hidden>Nothing matches that search.</p>
 {% endif %}
 {% endblock %}
