@@ -4,7 +4,7 @@ import io
 from dataclasses import asdict, fields
 from decimal import Decimal
 
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
 
 from app import models
@@ -32,11 +32,18 @@ def load_dataset(session: Session) -> types.Dataset:
     return types.Dataset(**lists)
 
 
+def inputs_loaded(session: Session) -> str:
+    """Changes whenever a file, an API fetch or a webhook has been saved."""
+    uploads = session.scalar(select(func.max(models.Upload.id))) or 0
+    return f"{uploads}:{session.scalar(select(func.count()).select_from(models.WebhookEvent))}"
+
+
 def run_month(session: Session, month: str) -> int:
     """Reconcile and keep the result, so finance can see how a month looked on a given day."""
+    inputs = inputs_loaded(session)  # read first: anything saved from here on triggers another run
     result = reconcile(load_dataset(session), month)
     t = result.totals
-    run = models.ReconRun(month=month, as_of=result.as_of, notices=result.notices,
+    run = models.ReconRun(month=month, as_of=result.as_of, notices=result.notices, inputs=inputs,
                           totals=asdict(t) | {"expected": t.expected, "difference": t.difference})
     session.add(run)
     session.flush()

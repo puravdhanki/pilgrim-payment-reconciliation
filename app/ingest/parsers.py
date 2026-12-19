@@ -12,6 +12,9 @@ from decimal import Decimal, InvalidOperation
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
+MAX_PAISE = 10 ** 15  # ten lakh crore rupees; anything larger is a broken file
+
+
 class ParseError(Exception):
     def __init__(self, line: int, column: str, message: str):
         self.line, self.column, self.message = line, column, message
@@ -26,6 +29,12 @@ class ParsedFile:
 
 # ---- value converters: each takes text and raises ValueError when it is wrong ----
 
+def in_range(amount: int) -> int:
+    if abs(amount) > MAX_PAISE:
+        raise ValueError("is too large to be an amount")
+    return amount
+
+
 def to_paise(s: str) -> int:
     """Rupees as text -> integer paise, without floats."""
     if not s.strip():
@@ -34,7 +43,7 @@ def to_paise(s: str) -> int:
         paise = Decimal(s.strip()) * 100
         if paise != paise.to_integral_value():
             raise ValueError("has more than two decimal places")
-        return int(paise)
+        return in_range(int(paise))
     except (InvalidOperation, OverflowError):
         raise ValueError(f"'{s}' is not an amount") from None
 
@@ -43,9 +52,10 @@ def paise(s: str) -> int:
     if not s:
         return 0
     try:
-        return int(s)
+        amount = int(s)
     except ValueError:
-        raise ValueError(f"'{s}' is not a whole number of paise") from None
+        raise ValueError(f"'{s[:30]}' is not a whole number of paise") from None
+    return in_range(amount)
 
 
 def text(s: str) -> str:
@@ -214,7 +224,18 @@ def detect_kind(header: list[str]) -> str:
 
 
 def parse_file(content: str) -> ParsedFile:
-    reader = csv.reader(io.StringIO(content.lstrip("\ufeff")))
+    if "\x00" in content:
+        raise ParseError(1, "", "This is not a CSV text file. Export it as CSV (UTF-8).")
+    # Accept Windows, Unix and old Mac line endings.
+    content = content.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    reader = csv.reader(io.StringIO(content))
+    try:
+        return _parse(reader)
+    except csv.Error as e:
+        raise ParseError(reader.line_num, "", f"Line {reader.line_num} cannot be read: {e}.") from None
+
+
+def _parse(reader) -> ParsedFile:
     header = [h.strip() for h in next(reader, [])]
     kind = detect_kind(header)
     columns, constants = FORMATS[kind]

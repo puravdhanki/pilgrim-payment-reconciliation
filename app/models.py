@@ -113,7 +113,6 @@ class CodRemittance(Base):
 
 class BankLine(Base):
     __tablename__ = "bank_lines"
-    __table_args__ = (UniqueConstraint("date", "narration", "credit", "debit", "balance"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[date]
     narration: Mapped[str]
@@ -148,6 +147,7 @@ class ReconRun(Base):
     as_of: Mapped[date]
     totals: Mapped[dict] = mapped_column(JSON)
     notices: Mapped[list] = mapped_column(JSON)
+    inputs: Mapped[str]  # what had been loaded when this run started
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 

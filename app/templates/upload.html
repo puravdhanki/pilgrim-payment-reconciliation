@@ -23,5 +23,10 @@
 <thead><tr><th>File</th><th>Type</th><th class="num">New</th><th class="num">Changed</th><th class="num">Same</th><th>When</th></tr></thead>
 <tbody>{% for u in history %}<tr><td>{{ u.filename }}</td><td>{{ u.kind | replace("_", " ") }}</td><td class="num">{{ u.inserted }}</td><td class="num">{{ u.updated }}</td><td class="num">{{ u.unchanged }}</td><td>{{ u.uploaded_at | ist }}</td></tr>{% endfor %}</tbody>
 </table></div>
+
+<h2>Clear all data</h2>
+<p>Deletes every file, webhook, result and note. This cannot be undone. Use it before loading a separate set of files that reuses the same order IDs.</p>
+<form data-reset class="filters"><label>Type DELETE to confirm <input name="confirm" autocomplete="off" required pattern="DELETE"></label><button>Clear all data</button></form>
+<p data-reset-result aria-live="polite"></p>
 {% endif %}
 {% endblock %}

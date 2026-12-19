@@ -136,3 +136,56 @@ def test_pages_render(client, path):
 
 def test_search_text_is_escaped(client):
     assert "<script>x" not in client.get("/orders", params={"q": "<script>x"}).text
+
+
+# ---- found in review ----
+
+def test_rate_limit_holds_when_the_address_is_faked(env, monkeypatch):
+    auth.failures.clear()
+    monkeypatch.setattr(auth, "address_of", lambda request: str(len(auth.failures)))
+    c = TestClient(app)
+    codes = [c.post("/login", data={"password": "nope"}).status_code for _ in range(auth.MAX_FAILURES_OVERALL + 1)]
+    auth.failures.clear()
+    assert codes[-1] == 429
+
+
+def test_event_saved_during_a_run_is_not_missed(client, monkeypatch):
+    from sqlalchemy.orm import Session as S
+
+    from app.models import WebhookEvent
+    from app.recon import service
+    engine = next(app.dependency_overrides[get_session]()).get_bind()
+    real = service.load_dataset
+
+    def load_then_event(session):
+        ds = real(session)
+        monkeypatch.setattr(service, "load_dataset", real)
+        session.add(WebhookEvent(event_id="late", type="order.paid", payload={}))
+        session.flush()
+        return ds
+    monkeypatch.setattr(service, "load_dataset", load_then_event)
+    first = client.post("/api/runs?month=2026-11").json()["run_at"]
+    assert client.get("/api/summary?month=2026-11").json()["run_at"] != first
+    second = client.get("/api/summary?month=2026-11").json()["run_at"]
+    assert client.get("/api/summary?month=2026-11").json()["run_at"] == second
+    with S(engine) as s:
+        s.delete(s.get(WebhookEvent, "late"))
+        s.commit()
+
+
+def test_clear_all_data_needs_the_typed_word(client):  # keep last: it empties the database
+    assert client.post("/api/reset", json={"confirm": "yes"}).status_code == 422
+    assert client.get("/api/months").json() == ["2026-11"]
+    assert client.post("/api/reset", json={"confirm": "DELETE"}).status_code == 200
+    assert client.get("/api/months").json() == []
+
+
+def test_refused_orders_file_stops_the_rest_of_the_upload(client):
+    head = ("order_id,created_at,customer_email,total,payment_method,gateway,financial_status,delivery_status,"
+            "delivered_at,tags\n")
+    row = "PG1,2026-{}-05T10:00:00+05:30,a@example.com,100,prepaid,razorpay,paid,delivered,,\n"
+    refunds = next(f for f in FILES if f.name == "refunds.csv")
+    client.post("/api/uploads", files=[("files", ("nov.csv", (head + row.format("11")).encode(), "text/csv"))])
+    body = client.post("/api/uploads", files=[("files", ("refunds.csv", refunds.read_bytes(), "text/csv")),
+                                              ("files", ("dec.csv", (head + row.format("12")).encode(), "text/csv"))]).json()
+    assert [f["ok"] for f in body["files"]] == [False, False]

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import queries
@@ -12,8 +12,8 @@ from app.auth import require_login
 from app.config import setting
 from app.db import get_session
 from app.ingest.parsers import ParseError
-from app.ingest.service import ingest
-from app.models import ExceptionRow, Resolution
+from app.ingest.service import MonthClash, ingest
+from app.models import Base, ExceptionRow, Resolution
 from app.razorpay_client import RazorpayClient, RazorpayError, sync_payments
 from app.recon.ledger import IST
 from app.recon.service import latest_run, months_with_orders, run_month, rupees, to_csv
@@ -44,23 +44,35 @@ def months(session: Db) -> list[str]:
     return months_with_orders(session)
 
 
+def is_orders_file(f: UploadFile) -> bool:
+    start = f.file.read(1000)
+    f.file.seek(0)
+    return b"financial_status" in start
+
+
 @router.post("/uploads")
 def upload(files: list[UploadFile], session: Db):
     """Load any mix of the nine files. Each file succeeds or fails on its own."""
-    results = []
-    for f in files:
+    results: dict[int, dict] = {}
+    clash = False
+    # Store orders go first: if they are refused, the files that belong with them must not load.
+    for index, f in sorted(enumerate(files), key=lambda x: not is_orders_file(x[1])):
         name = f.filename or "file"
+        if clash:
+            results[index] = {"file": name, "ok": False, "error": "Skipped, because the store orders were refused."}
+            continue
         try:
             data = f.file.read(MAX_FILE + 1)
             if len(data) > MAX_FILE:
                 raise ParseError(0, "", "The file is larger than 10 MB.")
             r = ingest(session, name, data)
-            results.append({"file": name, "ok": True, "kind": r.kind, "inserted": r.inserted, "updated": r.updated,
-                            "unchanged": r.unchanged})
+            results[index] = {"file": name, "ok": True, "kind": r.kind, "inserted": r.inserted, "updated": r.updated,
+                              "unchanged": r.unchanged}
         except ParseError as e:
             session.rollback()
-            results.append({"file": name, "ok": False, "error": str(e)})
-    return {"files": results, "months": months_with_orders(session)}
+            clash = isinstance(e, MonthClash)
+            results[index] = {"file": name, "ok": False, "error": str(e)}
+    return {"files": [results[i] for i in range(len(files))], "months": months_with_orders(session)}
 
 
 @router.post("/runs")
@@ -85,6 +97,19 @@ def export(month: Month, session: Db):
     rows = session.scalars(select(ExceptionRow).where(ExceptionRow.run_id == run.id).order_by(ExceptionRow.id))
     return Response(to_csv(rows), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="exceptions-{month}.csv"'})
+
+
+class Reset(BaseModel):
+    confirm: Literal["DELETE"]
+
+
+@router.post("/reset")
+def reset(_: Reset, session: Db):
+    """Delete everything loaded, for example before trying a separate set of files."""
+    for table in reversed(Base.metadata.sorted_tables):
+        session.execute(delete(table))
+    session.commit()
+    return {"status": "cleared"}
 
 
 class Decision(BaseModel):

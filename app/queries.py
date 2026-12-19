@@ -1,25 +1,19 @@
 """Reads shared by the JSON API and the pages."""
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import ExceptionRow, Order, Payment, ReconRun, Resolution, Upload, WebhookEvent
+from app.models import ExceptionRow, Order, Payment, ReconRun, Resolution, WebhookEvent
 from app.recon.catalog import CATALOG, is_urgent
 from app.recon.ledger import Ledger, ist_day, month_of
-from app.recon.service import latest_run, load_dataset, run_month
-
-
-def last_change(session: Session) -> datetime | None:
-    times = [session.scalar(select(func.max(Upload.uploaded_at))),
-             session.scalar(select(func.max(WebhookEvent.received_at)))]
-    return max((t for t in times if t), default=None)
+from app.recon.service import inputs_loaded, latest_run, load_dataset, run_month
 
 
 def current_run(session: Session, month: str) -> ReconRun:
     """The latest result, worked out again if files or webhooks arrived since."""
-    run, changed = latest_run(session, month), last_change(session)
-    if run is None or (changed and changed >= run.created_at):
+    run = latest_run(session, month)
+    if run is None or run.inputs != inputs_loaded(session):
         run = session.get(ReconRun, run_month(session, month))
     return run
 

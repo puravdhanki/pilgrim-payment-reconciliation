@@ -74,3 +74,13 @@ if (fileInput) {
     if (e.dataTransfer.files.length) fileInput.files = e.dataTransfer.files;
   });
 }
+
+$("[data-reset]")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const out = $("[data-reset-result]");
+  try {
+    await call("/api/reset", {method: "POST", headers: {"Content-Type": "application/json"},
+                              body: JSON.stringify({confirm: e.target.confirm.value})});
+    location.reload();
+  } catch (err) { out.textContent = err.message; }
+});

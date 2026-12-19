@@ -29,18 +29,26 @@ def signature_ok(body: bytes, signature: str) -> bool:
     return hmac.compare_digest(expected.encode(), signature.encode())
 
 
+def order_ref(value) -> str:
+    return "" if value is None else str(value).strip().upper()
+
+
 def apply_event(session: Session, event: dict) -> None:
     """Update the payment or refund an event describes. Raises ValueError or KeyError if malformed."""
     kind, data = event["type"], event["data"]
+    if kind in PAYMENT_STATUS or kind in REFUND_STATUS:
+        for name in ("gateway", "payment_id", *(["refund_id"] if kind in REFUND_STATUS else [])):
+            if not isinstance(data[name], str) or not data[name]:
+                raise ValueError(f"{name} must be text")
     at = iso_time(event["created_at"])
     if kind in PAYMENT_STATUS:
         status = PAYMENT_STATUS[kind]
         found = session.scalar(select(Payment).where(
-            Payment.gateway == data["gateway"], Payment.payment_id == str(data["payment_id"])))
+            Payment.gateway == data["gateway"], Payment.payment_id == data["payment_id"]))
         amount = to_paise(str(data["amount"]))
         if found is None:
-            session.add(Payment(gateway=data["gateway"], payment_id=str(data["payment_id"]),
-                                order_id=str(data["order_id"]).strip().upper(), amount=amount,
+            session.add(Payment(gateway=data["gateway"], payment_id=data["payment_id"],
+                                order_id=order_ref(data["order_id"]), amount=amount,
                                 status=status, method="", fee=0, tax=0, created_at=at, source="webhook"))
         # Files are the gateway's final word. Between webhooks, captured beats failed
         # whatever order they arrive in, because a captured payment cannot un-capture.
@@ -51,8 +59,8 @@ def apply_event(session: Session, event: dict) -> None:
         amount = to_paise(str(data["amount"]))
         if found is None:
             session.add(Refund(refund_id=data["refund_id"], gateway=data["gateway"],
-                               order_id=str(data["order_id"]).strip().upper(),
-                               payment_id=str(data["payment_id"]), amount=amount,
+                               order_id=order_ref(data["order_id"]),
+                               payment_id=data["payment_id"], amount=amount,
                                status=REFUND_STATUS[kind], created_at=at, source="webhook"))
         elif found.source == "webhook" and at > found.created_at:
             found.status, found.amount, found.created_at = REFUND_STATUS[kind], amount, at

@@ -96,6 +96,7 @@ def test_webhook_never_overwrites_a_file_payment(client, session):
 
 @pytest.mark.parametrize("body", [b"not json", b"[]", b'{"id":"e"}',
                                   json.dumps(event(amount="abc")).encode(),
+                                  json.dumps(event(gateway=None)).encode(),
                                   json.dumps(event(type="refund.processed")).encode()])
 def test_signed_but_malformed_is_400(client, session, body):
     assert send(client, body) == 400
@@ -106,3 +107,8 @@ def test_unknown_type_is_recorded_but_ignored(client, session):
     assert send(client, event(type="order.paid")) == 200
     assert not session.scalars(select(Payment)).all()
     assert len(session.scalars(select(WebhookEvent)).all()) == 1
+
+
+def test_null_order_id_is_stored_blank(client, session):
+    assert send(client, event(order_id=None)) == 200
+    assert session.scalars(select(Payment)).one().order_id == ""
