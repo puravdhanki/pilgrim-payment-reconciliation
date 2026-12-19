@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Upload files{% endblock %}
+{% block main %}
+<h1>Upload files</h1>
+<p>Choose any or all of the month's files. They are recognised by their columns, so names do not matter. Uploading a file again updates it and never counts money twice.</p>
+<form data-upload class="panel">
+  <label class="drop">Drop CSV files here or choose them
+    <input type="file" name="files" accept=".csv,text/csv" multiple required></label>
+  <button class="primary">Upload and reconcile</button>
+</form>
+<div data-results aria-live="polite"></div>
+
+<h2>Razorpay</h2>
+{% if connected %}
+<p>Fetch payments directly from the connected Razorpay test account.</p>
+<form data-sync class="filters"><label>Month <input type="month" name="month" value="{{ this_month }}" required></label><button>Fetch payments</button></form>
+<p data-sync-result aria-live="polite"></p>
+{% else %}<p class="muted">Not connected. Add the Razorpay test keys to the server settings to fetch payments directly.</p>{% endif %}
+
+{% if history %}
+<h2>Recent uploads</h2>
+<div class="scroll"><table>
+<thead><tr><th>File</th><th>Type</th><th class="num">New</th><th class="num">Changed</th><th class="num">Same</th><th>When</th></tr></thead>
+<tbody>{% for u in history %}<tr><td>{{ u.filename }}</td><td>{{ u.kind | replace("_", " ") }}</td><td class="num">{{ u.inserted }}</td><td class="num">{{ u.updated }}</td><td class="num">{{ u.unchanged }}</td><td>{{ u.uploaded_at | ist }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

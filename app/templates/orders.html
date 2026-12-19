@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Find an order{% endblock %}
+{% macro bank(b) %}{% if b.status == "received" %}<span class="good">Reached the bank</span>{% else %}<span class="bad">Not in the bank statement</span>{% endif %} <code>{{ b.ref }}</code>{% endmacro %}
+{% block main %}
+<h1>Find an order</h1>
+<form class="filters" method="get"><label>Order or payment ID <input type="search" name="q" value="{{ q }}" required autofocus></label><button class="primary">Find</button></form>
+{% if q and not trail %}<p>No order or payment matches “{{ q }}”. Check the ID and try again.</p>{% endif %}
+{% if trail %}
+<h2>{{ trail.order_id or "Payment with no order ID" }}</h2>
+{% for e in trail.issues %}<p class="notice"><b>{{ e.label }}, {{ e.amount | inr }}.</b> {{ e.explanation | replace("Rs ", "₹") }}</p>{% endfor %}
+<ol class="trail">
+  <li><h3>Store order</h3>
+  {% if trail.order %}{% set o = trail.order %}<p>{{ o.total | inr }}, {{ {"cod": "cash on delivery", "none": "no payment due"}.get(o.payment_method, o.payment_method) }}, marked {{ o.financial_status | replace("_", " ") }}</p>
+  <p class="muted">Placed {{ o.created_at | ist }}{% if o.delivered_at %}, delivered {{ o.delivered_at | ist }}{% endif %}</p>
+  {% else %}<p class="bad">The store has no such order.</p>{% endif %}</li>
+  {% for p in trail.payments %}
+  <li><h3>{{ p.gateway | title }} payment</h3><p>{{ p.amount | inr }} <span class="{{ 'good' if p.status == 'captured' else 'bad' }}">{{ p.status }}</span> <code>{{ p.payment_id }}</code></p>
+  <p class="muted">{{ p.created_at | ist }}, from {{ {"file": "the export", "webhook": "a webhook", "api": "the Razorpay API"}[p.source] }}</p>
+  {% if p.settlement %}<p>Settled {{ p.settlement.date | day }}: {{ p.settlement.net | inr }} after {{ p.settlement.fees | inr }} fees, batch <code>{{ p.settlement.id }}</code></p><p>{{ bank(p.bank) }}</p>
+  {% elif p.status == "captured" %}<p class="bad">Not in any settlement yet</p>{% endif %}</li>
+  {% endfor %}
+  {% for c in trail.cod %}
+  <li><h3>{{ c.courier }} cash</h3><p>Collected {{ c.collected | inr }}, sent {{ c.remitted | inr }} on {{ c.date | day }}, AWB <code>{{ c.awb }}</code></p><p>{{ bank(c.bank) }}</p></li>
+  {% endfor %}
+  {% for r in trail.refunds %}
+  <li><h3>Refund</h3><p>{{ r.amount | inr }} <span class="{{ 'good' if r.status == 'processed' else 'bad' }}">{{ r.status }}</span> <code>{{ r.refund_id }}</code></p><p class="muted">{{ r.created_at | ist }}</p></li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endblock %}

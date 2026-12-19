@@ -19,7 +19,8 @@ PORT = "8765"
 def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         db = Path(tmp) / "check.db"
-        env = os.environ | {"DATABASE_URL": f"sqlite:///{db.as_posix()}", "WEBHOOK_SECRET": "local-check"}
+        env = os.environ | {"DATABASE_URL": f"sqlite:///{db.as_posix()}", "WEBHOOK_SECRET": "local-check",
+                            "APP_PASSWORD": "local-check", "SESSION_SECRET": "local-check"}
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", PORT,
                                    "--log-level", "warning"], cwd=ROOT, env=env)
         try:

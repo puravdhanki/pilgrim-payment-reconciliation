@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Reconciliation{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Reconciliation</a>
+  <nav>
+    {% for key, href, text in [("overview", "/", "Overview"), ("exceptions", "/exceptions", "Exceptions"), ("orders", "/orders", "Find an order"), ("upload", "/upload", "Upload files")] %}
+    <a href="{{ href }}{% if month and key in ('overview', 'exceptions') %}?month={{ month }}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{{ text }}</a>
+    {% endfor %}
+  </nav>
+  <form method="post" action="/logout"><button class="link">Log out</button></form>
+</header>
+<main>{% block main %}{% endblock %}</main>
+</body>
+</html>

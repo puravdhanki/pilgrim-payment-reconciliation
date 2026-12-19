@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block main %}
+{% if not month %}
+<h1>No orders loaded yet</h1>
+<p>Upload the month's files to see what came in and what did not.</p>
+<p><a class="button primary" href="/upload">Upload files</a></p>
+{% else %}
+<div class="head">
+  <div>
+    <h1>{{ month_name }}</h1>
+    <p class="muted">Based on evidence up to {{ run.as_of | day }}.</p>
+  </div>
+  <form method="get">
+    <label>Month <select name="month" data-autosubmit>{% for value, name in months %}<option value="{{ value }}" {% if value == month %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  </form>
+</div>
+
+<section class="figures">
+  <div><span>Should have come in</span><strong>{{ t.expected | inr }}</strong><small>After fees and refunds</small></div>
+  <div><span>Reached the bank</span><strong class="good">{{ t.received | inr }}</strong><small>Matched to bank credits</small></div>
+  <div><span>On its way</span><strong>{{ t.in_transit | inr }}</strong><small>Within the agreed time</small></div>
+  <div><span>Open exceptions</span><strong class="bad">{{ open | length }}</strong><small>{{ open | selectattr("urgent") | list | length }} urgent</small></div>
+</section>
+
+<div class="columns">
+<section>
+  <h2>What went wrong</h2>
+  {% if groups %}
+  <div class="scroll"><table>
+    <thead><tr><th>Problem</th><th class="num">Open</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+    {% for kind, key, g in groups %}
+      <tr><td><a href="/exceptions?month={{ month }}&amp;type={{ key }}">{{ kind.label }}</a></td>
+      <td class="num">{{ g.open }} of {{ g.count }}</td><td class="num">{{ g.amount | inr }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p>No exceptions this month.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Does it tie out?</h2>
+  <div class="scroll"><table class="sum">
+    <tbody>
+    <tr><td>Order value</td><td class="num">{{ t.orders | inr }}</td></tr>
+    <tr><td>Less gateway fees and GST</td><td class="num">{{ -t.fees | inr }}</td></tr>
+    <tr><td>Less refunds owed to customers</td><td class="num">{{ -t.refunds_owed | inr }}</td></tr>
+    <tr class="total"><td>Expected</td><td class="num">{{ t.expected | inr }}</td></tr>
+    <tr><td>Reached the bank</td><td class="num">{{ t.received | inr }}</td></tr>
+    <tr><td>On its way</td><td class="num">{{ t.in_transit | inr }}</td></tr>
+    {% if t.unlinked %}<tr><td>Not yet linked to a payment</td><td class="num">{{ t.unlinked | inr }}</td></tr>{% endif %}
+    <tr><td>Missing (exceptions)</td><td class="num">{{ t.shortfalls | inr }}</td></tr>
+    <tr><td>Less money held that is not ours</td><td class="num">{{ -t.excess | inr }}</td></tr>
+    <tr class="total"><td>Unexplained</td><td class="num {{ 'bad' if t.difference else 'good' }}">{{ t.difference | inr }}</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</div>
+
+{% if run.notices %}
+<section>
+  <h2>Good to know</h2>
+  <ul>{% for n in run.notices %}<li>{{ n | replace("Rs ", "₹") }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endif %}
+<p class="muted">{% if webhooks.events %}{{ "{:,}".format(webhooks.events) }} live gateway events received, the last on {{ webhooks.last_received | ist }}.{% else %}No live gateway events received yet.{% endif %}</p>
+{% endblock %}
