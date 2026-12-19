@@ -64,3 +64,13 @@ $("[data-sync]")?.addEventListener("submit", async e => {
   } catch (err) { out.textContent = err.message; }
   button.disabled = false;
 });
+
+// Accept files dropped anywhere on the page; otherwise the browser would open the file instead.
+const fileInput = $("[data-upload] input[type=file]");
+if (fileInput) {
+  addEventListener("dragover", e => e.preventDefault());
+  addEventListener("drop", e => {
+    e.preventDefault();
+    if (e.dataTransfer.files.length) fileInput.files = e.dataTransfer.files;
+  });
+}
