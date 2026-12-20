@@ -111,7 +111,7 @@ I built this with Claude Code, test first. November passing was not enough: most
 ## 6. What is missing or fragile
 
 - One shared password. A real team needs separate users and a record of who resolved what.
-- The free server sleeps when idle, so the first visit can take up to a minute. The gateway's retries cover webhooks sent during that time.
+- The server and the free database both go idle when nobody uses them, so the first visit after a quiet spell is slower. If a webhook fails in that time, the gateway's retries cover it.
 - Every run loads all months into memory. That is fine for a few years of data at this size, then it needs a date window.
 - Tables are created at start-up. Changing them later needs a migration tool such as Alembic.
 - If a payout file is never uploaded, the app says so but does not chase anyone.

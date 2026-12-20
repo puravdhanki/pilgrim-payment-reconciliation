@@ -31,6 +31,7 @@ python 02-pack/02-payment-reconciliation/data/webhook_emitter.py --url http://lo
 python -m pytest                                                      # all tests
 python scripts/export_exceptions.py <data folder> <YYYY-MM>           # write output/exceptions.csv
 python scripts/check_emitter.py                                       # replay the emitter twice and check the result
+python scripts/check_live.py <app URL>                                # load November into a running app, replay the webhooks, check the answers
 ```
 
 ## API
