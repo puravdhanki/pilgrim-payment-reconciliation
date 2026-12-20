@@ -18,7 +18,7 @@ I designed this for **the finance person who closes the month**. They know what 
 - `app/ingest/` is the only code that knows file formats. Units, time zones and column names stop there. After it, all money is whole paise and all times are UTC.
 - `app/webhooks.py` checks the signature on the raw body, stores the event once, then applies it.
 - `app/recon/` is plain Python with no database or web code, so each rule is tested with tiny hand-made data. `ledger.py` links records, `rules.py` has one function per problem, `engine.py` runs them and computes totals.
-- `app/api.py` and `app/pages.py` show the result. `app/accounts.py` and `app/auth.py` decide who may see or change it.
+- `app/api.py` and `app/pages.py` show the result. `app/search.py` finds orders. `app/accounts.py` and `app/auth.py` decide who may see or change it.
 
 ### The chain of evidence
 
@@ -48,11 +48,13 @@ Expected comes from store orders and received comes from bank credits. They are 
 | Files beat webhooks for the same payment | Latest wins | The export is the gateway's final record. Webhooks fill in what files do not have yet |
 | Judge lateness from the last date in the bank statement | Today's date | Running the same files next week gives the same answer. New files move the date forward |
 | Postgres on Neon | Supabase | Free Supabase projects pause when idle, which could break the link during review |
-| The app explains itself: plain words, a next step on every problem and a guide page | Assume finance knows every term | A new team member should be able to use it without training |
+| The app explains itself: plain words, a next step on every problem and a public landing page | Assume finance knows every term | A new team member should be able to use it without training |
 | Vercel, Singapore region | Render | Neon connects to it directly, and Render's free server goes to sleep when idle |
 | Three roles: viewer, finance, admin | One shared password | Finance must know who resolved a problem. The shared account on the login page can use everything but cannot delete the data |
 | Keep every decision on a problem | Keep only the latest note | Month-end questions are about who changed what and when |
-| Server-rendered pages | React | Eight simple pages do not need a build step, and there is less to explain and break |
+| A problem cannot be resolved without a note, and the server checks it too | Optional note | A closed problem with no reason is no use to the next person or an auditor |
+| One search for order ID, payment ID, email, amount, AWB and bank reference | Order ID only | Finance starts from whatever a customer, gateway or courier quotes |
+| Server-rendered pages | React | A few simple pages do not need a build step, and there is less to explain and break |
 
 ## 4. Cases handled
 
@@ -104,7 +106,9 @@ I built this with Claude Code. I chose the track and the direction, and it wrote
 
 - Before any code, I asked how it would tell payments apart when many customers pay the same amount. That question settled the main rule: match by ID, never by amount.
 - It moved on to submission steps while the app was unfinished. I told it to finish the project first.
-- The first login page was one password box. Nobody new could tell what the app was or why it existed. I asked for a page that explains itself, and that also led to the guide and the plain-word labels.
+- The first login page was one password box. Nobody new could tell what the app was or why it existed. I asked for a page that explains itself, and that also led to a guide and the plain-word labels. Later I asked for a proper landing page in place of the guide, and a better menu and look.
+- A problem could be marked resolved with an empty note. I asked for the note to be required.
+- Orders could be found only by a full order or payment ID. I asked for more ways to search.
 - It had one shared password and listed that as a limitation. I asked for roles, and then for one shared account anyone can open. It also had shared order IDs, dropped rows and fixed day limits on that list, and I told it to fix them instead of writing them down.
 
 **What the AI got wrong**

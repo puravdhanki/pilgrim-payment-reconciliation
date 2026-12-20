@@ -44,6 +44,10 @@ python scripts/check_live.py <app URL>                                # load Nov
 
 `finance@example.com` (shared) and `admin` (owner) come from environment variables. Admins add everyone else on the Settings page.
 
+## Font
+
+National Park, under the SIL Open Font License. The licence is in `app/static/fonts/`.
+
 ## API
 
 Interactive docs are at `/docs`. Every `/api` route needs the login cookie, and routes that change something need the Finance or Admin role.
@@ -55,7 +59,8 @@ Interactive docs are at `/docs`. Every `/api` route needs the login cookie, and 
 | `GET /api/summary?month=2026-11` | Totals and tie-out |
 | `GET /api/exceptions?month=&type=` | Exceptions with next steps |
 | `GET /api/exceptions.csv?month=` | The required CSV |
-| `PATCH /api/exceptions/{id}` | Mark resolved or reopen, with a note |
+| `PATCH /api/exceptions/{id}` | Mark resolved, which needs a note, or reopen |
+| `GET /api/orders?q=` | Find orders by order, payment or refund ID, email, amount, AWB, settlement or bank reference |
 | `GET /api/orders/{id}/trail` | One order from store to bank |
 | `POST /api/runs?month=` | Reconcile again |
 | `POST /api/reset` | Admin. Deletes all loaded data, after typing DELETE |

@@ -1,26 +1,28 @@
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% block title %}Upload files{% endblock %}
 {% block main %}
 <h1>Upload files</h1>
 <p class="lead">Add the month's files and the result appears straight away.</p>
 {% if may("finance") %}
-<p>Choose them all together or a few at a time, up to 4.5 MB in one go. File names do not matter. Uploading a file again updates it and never counts money twice.</p>
-<form data-upload class="panel">
-  <label class="drop">Drop CSV files here or choose them
+<form data-upload class="upload">
+  <label class="drop">{{ icon("upload") }}<b>Drop CSV files here, or click to choose them</b>
     <input type="file" name="files" accept=".csv,text/csv" multiple required></label>
+  <p class="chosen" data-chosen aria-live="polite"></p>
   <button class="primary">Upload and reconcile</button>
+  <p class="muted small">All together or a few at a time, up to 4.5 MB in one go. File names do not matter. Uploading a file again updates it and never counts money twice.</p>
 </form>
 <div data-results aria-live="polite"></div>
 {% else %}<p class="notice">Your login can see which files are loaded but cannot add any.</p>{% endif %}
 
-<h2>The nine files</h2>
-<div class="scroll"><table>
+<h2 class="gap-top">The nine files</h2>
+<div class="scroll card"><table>
 <thead><tr><th>File</th><th>Where it comes from</th><th>What it proves</th><th>Last loaded</th></tr></thead>
 <tbody>{% for kind, name, source, use in files %}<tr><td><b>{{ name }}</b></td><td>{{ source }}</td><td>{{ use }}</td><td>{% if kind in loaded %}<span class="good">{{ loaded[kind] | ist }}</span>{% else %}Not loaded yet{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>
 
 {% if may("finance") %}
-<h2>Fetch from Razorpay</h2>
+<h2 class="gap-top">Fetch from Razorpay</h2>
 {% if connected %}
 <p>Get a month's payments straight from the Razorpay test account, without waiting for its report.</p>
 <form data-sync class="filters"><label>Month <input type="month" name="month" value="{{ this_month }}" required></label><button>Fetch payments</button></form>
@@ -29,8 +31,8 @@
 {% endif %}
 
 {% if history %}
-<h2>Recent uploads</h2>
-<div class="scroll"><table>
+<h2 class="gap-top">Recent uploads</h2>
+<div class="scroll card"><table>
 <thead><tr><th>File</th><th>Type</th><th class="num">New</th><th class="num">Changed</th><th class="num">Same</th><th>When</th></tr></thead>
 <tbody>{% for u in history %}<tr><td>{{ u.filename }}</td><td>{{ u.kind | replace("_", " ") }}</td><td class="num">{{ u.inserted }}</td><td class="num">{{ u.updated }}</td><td class="num">{{ u.unchanged }}</td><td>{{ u.uploaded_at | ist }}</td></tr>{% endfor %}</tbody>
 </table></div>

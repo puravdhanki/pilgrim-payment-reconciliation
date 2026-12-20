@@ -1,10 +1,12 @@
 """HTML pages for the finance team."""
 import re
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,9 +18,11 @@ from app.db import get_session
 from app.models import Activity, Upload, User
 from app.recon.catalog import CATALOG
 from app.recon.ledger import IST
-from app.recon.service import limits, months_with_orders
+from app.recon.service import latest_run, limits, months_with_orders
+from app.search import METHODS, WAYS, Filters, find_orders, is_exact_id
 from app.templating import render
 
+public = APIRouter(include_in_schema=False)
 router = APIRouter(dependencies=[Depends(current_user)], include_in_schema=False)
 Db = Annotated[Session, Depends(get_session)]
 
@@ -45,6 +49,17 @@ WORDS = [
 ]
 
 
+GATEWAYS = ("razorpay", "cashfree")
+PROBLEM_GROUPS = [  # for the landing page: who to speak to, and the problems that need them
+    ("Bank transfers", "SETTLEMENT_NOT_IN_BANK SETTLEMENT_SHORT_IN_BANK SETTLEMENT_EXCESS_IN_BANK REMITTANCE_NOT_IN_BANK "
+                       "REMITTANCE_SHORT_IN_BANK REMITTANCE_EXCESS_IN_BANK UNMATCHED_BANK_CREDIT"),
+    ("Customers", "DUPLICATE_PAYMENT PAYMENT_WITHOUT_ORDER REFUND_FAILED REFUND_NOT_FOUND REFUND_EXCEEDS_PAYMENT"),
+    ("Payment gateways", "PAYMENT_NOT_SETTLED CHARGEBACK_DEDUCTED SETTLEMENT_DEDUCTION_MISMATCH UNKNOWN_DEDUCTION"),
+    ("Couriers", "COD_NOT_REMITTED COD_SHORT_REMITTED COD_EXCESS_REMITTED"),
+    ("Store orders", "PAID_ORDER_PAYMENT_FAILED PAID_ORDER_NO_PAYMENT AMOUNT_MISMATCH PAID_ORDER_STILL_PENDING"),
+]
+
+
 def month_name(month: str) -> str:
     return f"{datetime.strptime(month, '%Y-%m'):%B %Y}"
 
@@ -68,7 +83,27 @@ def money_bar(totals: dict) -> list[tuple[str, float, float]]:
     return [*parts, ("gap", round(at, 3), round(100 - at, 3))]
 
 
-@router.get("/")
+def show(request: Request, session: Session, template: str, **context):
+    """Render a page inside the app, with the number of open problems in the menu."""
+    months = months_with_orders(session)
+    run = latest_run(session, months[0]) if months else None
+    waiting = sum(e["status"] == "open" for e in queries.exceptions(session, run)) if run else 0
+    return render(request, template, waiting=waiting, **context)
+
+
+@public.get("/")
+def landing(request: Request, session: Db):
+    """Open to everyone: what the app does, how to use it and what the words mean."""
+    groups = [(name, [(key, CATALOG[key]) for key in keys.split()]) for name, keys in PROBLEM_GROUPS]
+    return render(request, "landing.html", groups=groups, words=WORDS, limits=limits(session), roles=ROLES)
+
+
+@public.get("/guide")
+def guide():
+    return RedirectResponse("/", 301)  # the landing page replaced the guide
+
+
+@router.get("/overview")
 def overview(request: Request, session: Db, month: str = ""):
     month, months = choose(session, month)
     context = {"page": "overview", "month": month, "months": months, "webhooks": queries.webhook_status(session)}
@@ -87,57 +122,78 @@ def overview(request: Request, session: Db, month: str = ""):
                     "gap": run.totals["expected"] - run.totals["received"] - run.totals["in_transit"],
                     "bar": money_bar(run.totals),
                     "groups": sorted(((CATALOG[k], k, g) for k, g in groups.items()), key=lambda x: -x[2]["amount"])}
-    return render(request, "overview.html", **context)
+    return show(request, session, "overview.html", **context)
 
 
 @router.get("/exceptions")
-def exceptions_page(request: Request, session: Db, month: str = "", type: str = "", status: str = ""):
+def exceptions_page(request: Request, session: Db, month: str = "", type: str = "", status: str = "open"):
     month, months = choose(session, month)
-    rows, kinds = [], []
+    rows, kinds, counts = [], [], {}
     if month:
         everything = queries.exceptions(session, queries.current_run(session, month))
         kinds = sorted({(e["label"], e["issue_type"]) for e in everything})
-        rows = [e for e in everything if (not type or e["issue_type"] == type)
-                and (status not in ("open", "resolved") or e["status"] == status)]
-    return render(request, "exceptions.html", page="exceptions", month=month, months=months, rows=rows, kinds=kinds,
-                  limits=limits(session),
+        of_type = [e for e in everything if not type or e["issue_type"] == type]
+        waiting = sum(e["status"] == "open" for e in of_type)
+        counts = {"open": waiting, "resolved": len(of_type) - waiting, "all": len(of_type)}
+        rows = [e for e in of_type if status not in ("open", "resolved") or e["status"] == status]
+    return show(request, session, "exceptions.html", page="exceptions", month=month, months=months, rows=rows, kinds=kinds,
+                  limits=limits(session), counts=counts,
                   type=type, status=status)
 
 
+def day_or_none(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
 @router.get("/orders")
-def orders_page(request: Request, session: Db, q: str = "", month: str = ""):
-    trail = queries.trail(session, q, month) if q.strip() else None
-    examples = []
-    if not trail:
-        latest, _ = choose(session, "")
-        found = queries.exceptions(session, queries.current_run(session, latest)) if latest else []
-        by_type = {e["issue_type"]: e for e in reversed(found) if e["order_id"]}  # the largest of each type
-        examples = sorted(by_type.values(), key=lambda e: -e["amount"])[:4]
-    return render(request, "orders.html", page="orders", q=q, trail=trail, examples=examples,
-                  month_name=month_name)
+def orders_page(request: Request, session: Db, q: str = "", by: str = "any", month: str = "", start: str = "",
+                end: str = "", method: str = "", gateway: str = "", problems: bool = False, page: int = 1):
+    q, by = q.strip()[:100], by if by in WAYS else "any"
+    months = months_with_orders(session)
+    filters = Filters(month if month in months else "", day_or_none(start), day_or_none(end),
+                      method if method in METHODS else "", gateway if gateway in GATEWAYS else "", problems)
+    trail, found, examples = None, None, []
+    if by in ("any", "order", "payment") and is_exact_id(session, q):
+        trail = queries.trail(session, q, month)
+    if trail is None:
+        found = find_orders(session, q, by, filters, months, page)
+        if q and found["count"] == 1:
+            only = found["orders"][0]
+            trail = queries.trail(session, only["order_id"], only["month"])
+        elif not q and not filters.used() and months:
+            rows = queries.exceptions(session, queries.current_run(session, months[0]))
+            by_type = {e["issue_type"]: e for e in reversed(rows) if e["order_id"]}  # the largest of each type
+            examples = sorted(by_type.values(), key=lambda e: -e["amount"])[:4]
 
+    def page_link(number: int) -> str:
+        chosen = {"q": q, "by": by, "month": filters.month, "start": filters.start, "end": filters.end,
+                  "method": filters.method, "gateway": filters.gateway, "problems": "true" if problems else "",
+                  "page": number}
+        return "/orders?" + urlencode({k: v for k, v in chosen.items() if v})
 
-@router.get("/guide")
-def guide(request: Request, session: Db):
-    return render(request, "guide.html", page="guide", catalog=CATALOG, words=WORDS,
-                  limits=limits(session), roles=ROLES)
+    return show(request, session, "orders.html", page="orders", q=q, by=by, ways=WAYS, filters=filters,
+                methods=METHODS, gateways=GATEWAYS, months=[(m, month_name(m)) for m in months], trail=trail,
+                found=found, examples=examples, page_link=page_link, month_name=month_name)
 
 
 @router.get("/upload")
 def upload_page(request: Request, session: Db):
     history = session.scalars(select(Upload).order_by(Upload.id.desc()).limit(20)).all()
     loaded = dict(session.execute(select(Upload.kind, func.max(Upload.uploaded_at)).group_by(Upload.kind)).tuples().all())
-    return render(request, "upload.html", page="upload", history=history, files=FILES, loaded=loaded,
+    return show(request, session, "upload.html", page="upload", history=history, files=FILES, loaded=loaded,
                   this_month=f"{datetime.now(IST):%Y-%m}", connected=bool(setting("RAZORPAY_KEY_ID")))
 
 
 @router.get("/activity", dependencies=[Depends(needs("finance"))])
 def activity_page(request: Request, session: Db):
     rows = session.scalars(select(Activity).order_by(Activity.id.desc()).limit(200)).all()
-    return render(request, "activity.html", page="activity", rows=rows)
+    return show(request, session, "activity.html", page="activity", rows=rows)
 
 
 @router.get("/settings", dependencies=[Depends(needs("admin"))])
 def settings_page(request: Request, session: Db):
     people = session.scalars(select(User).order_by(User.id)).all()
-    return render(request, "settings.html", page="settings", people=people, roles=ROLES, limits=limits(session))
+    return show(request, session, "settings.html", page="settings", people=people, roles=ROLES, limits=limits(session))

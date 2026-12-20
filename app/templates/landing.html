@@ -1,0 +1,118 @@
+{% from "icons.html" import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment reconciliation: find the money that never reached the bank</title>
+<meta name="description" content="Checks that every order was paid, every rupee reached the bank and every refund reached the customer.">
+<link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ asset('app.js') }}" defer></script>
+</head>
+<body class="landing">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="land-top">
+  <a class="brand" href="/"><img src="{{ asset('icon.svg') }}" alt="" width="30" height="30">Payment reconciliation</a>
+  <nav aria-label="On this page"><a href="#use">How to use it</a><a href="#rules">How it decides</a><a href="#problems">Problems it finds</a><a href="#words">Words</a></nav>
+  <a class="button primary" href="/overview">Open the app</a>
+</header>
+<main id="main" tabindex="-1">
+
+<section class="hero">
+  <div class="hero-text">
+    <h1>Find the money that never reached the bank</h1>
+    <p class="lead">An online store sells about 5,000 orders a month. Payment gateways and couriers hold the money first, take their fees, and pay it out days later in batches. Some of it goes missing on the way. This app finds it, says why, and tells the finance team what to do.</p>
+    <p class="actions"><a class="button primary big" href="/overview">Open the app {{ icon("arrow") }}</a><a class="button big" href="#use">How to use it</a></p>
+    <p class="muted small">The login page fills in a shared account for you. All data is made up.</p>
+  </div>
+
+  <div class="trace">
+    <fieldset><legend>Follow one ₹1,000 order</legend>
+      <label><input type="radio" name="trace" value="paid" checked><span>All good</span></label>
+      <label><input type="radio" name="trace" value="twice"><span>Charged twice</span></label>
+      <label><input type="radio" name="trace" value="lost"><span>Transfer lost</span></label>
+      <label><input type="radio" name="trace" value="short"><span>Courier paid less</span></label>
+    </fieldset>
+    {% for key, stops, verdict, action, good in [
+      ("paid", [("Store order", "Customer buys for", "₹1,000.00", 1), ("Razorpay", "Takes the payment, keeps fees and GST of", "₹23.60", 1), ("Settlement", "Sends the rest in a daily batch", "₹976.40", 1), ("Bank statement", "The transfer reference is found", "₹976.40", 1)],
+       "Every rupee is accounted for", "Nothing to do.", true),
+      ("twice", [("Store order", "Customer buys for", "₹1,000.00", 1), ("Razorpay", "Takes two payments for one order", "₹2,000.00", 0), ("Settlement", "Sends both, less fees", "₹1,952.80", 1), ("Bank statement", "The transfer reference is found", "₹1,952.80", 1)],
+       "Customer charged twice", "Refund the second payment.", false),
+      ("lost", [("Store order", "Customer buys for", "₹1,000.00", 1), ("Razorpay", "Takes the payment, keeps fees and GST of", "₹23.60", 1), ("Settlement", "Says it sent the batch", "₹976.40", 1), ("Bank statement", "No line has this transfer reference", "₹0.00", 0)],
+       "Settlement never reached the bank", "Send the gateway the UTR and ask for proof of transfer.", false),
+      ("short", [("Store order", "Customer will pay cash", "₹1,000.00", 1), ("Courier", "Collects the cash at the door", "₹1,000.00", 1), ("Remittance", "Sends less than it collected", "₹900.00", 0), ("Bank statement", "The smaller amount arrives", "₹900.00", 1)],
+       "Courier sent less COD cash", "Claim the balance, quoting the AWB.", false)] %}
+    <div class="trace-case" data-case="{{ key }}">
+      <ol>{% for name, text, amount, ok in stops %}<li class="{{ 'ok' if ok else 'stop' }}"><div><b>{{ name }}</b><span>{{ text }}</span></div><strong>{{ amount }}</strong></li>{% endfor %}</ol>
+      <p class="verdict-box {{ 'fine' if good }}"><b>{{ verdict }}.</b> {{ action }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="proof" aria-label="Result for the sample month">
+  <p>The sample month, November 2026</p>
+  <dl>
+    <div><dt>Orders checked</dt><dd>5,000</dd></div>
+    <div><dt>Should have come in</dt><dd>₹53,62,149.86</dd></div>
+    <div><dt>Problems found</dt><dd>51</dd></div>
+    <div><dt>Left unexplained</dt><dd>₹0.00</dd></div>
+  </dl>
+</section>
+
+<section class="band" id="why">
+  <h2>Why it exists</h2>
+  <div class="why">
+    <p class="lead">The finance team has to prove three things every month: every order was paid, every rupee reached the bank, and every refund reached the customer.</p>
+    <p>In spreadsheets this happens at month end, so problems surface weeks late or never. Nobody can look at one bank credit and say which 90 orders it paid for. This app does that matching, and shows only what needs a person.</p>
+  </div>
+</section>
+
+<section class="band" id="use">
+  <h2>How to use it</h2>
+  <ol class="howto">
+    <li><div><h3>Upload the month's files</h3><p>Store orders, gateway and courier reports, and the bank statement. Drop them all together. The app works out which is which, and late files can be added whenever they arrive.</p></div><a class="more" href="/upload">Upload files {{ icon("arrow") }}</a></li>
+    <li><div><h3>Read the overview</h3><p>See how much should have come in, how much reached the bank, what is still on its way and what is missing.</p></div><a class="more" href="/overview">Overview {{ icon("arrow") }}</a></li>
+    <li><div><h3>Work through the problems</h3><p>Each one says what happened, how much is at stake and the next step. Write down what you did to resolve it. The note is required, so the next person knows why it was closed.</p></div><a class="more" href="/exceptions">Problems {{ icon("arrow") }}</a></li>
+    <li><div><h3>Look up any order</h3><p>Search by order ID, payment ID, customer email, amount, courier AWB or bank reference, and follow that order's money from the store to the bank.</p></div><a class="more" href="/orders">Orders {{ icon("arrow") }}</a></li>
+  </ol>
+</section>
+
+<section class="band" id="rules">
+  <h2>How it decides</h2>
+  <dl class="rules">
+    <div><dt>IDs, never amounts</dt><dd>Many customers pay the same price, so a match on amount could hide missing money. Orders, payments, settlements and bank lines are linked only by their IDs.</dd></div>
+    <div><dt>The bank has the last word</dt><dd>Money counts as received only when its transfer reference is in the bank statement. A gateway saying “sent” is not enough.</dd></div>
+    <div><dt>Late is not the same as recent</dt><dd>Recent money shows as on its way. Gateways get {{ limits.gateway_days }} days, and couriers get {{ limits.cod_days }} days after delivery.</dd></div>
+    <div><dt>Live messages must be signed</dt><dd>Gateways also report payments the moment they happen. A message with a wrong signature is refused, and a repeated one is ignored.</dd></div>
+  </dl>
+</section>
+
+<section class="band" id="problems">
+  <h2>Every problem it can find</h2>
+  <p class="lead">Grouped by who you need to speak to. The code is the label used in exceptions.csv.</p>
+  <div class="folds">
+  {% for name, kinds in groups %}
+    <details name="problems" {% if loop.first %}open{% endif %}><summary>{{ name }} <span>{{ kinds | length }}</span></summary>
+    <ul>{% for key, kind in kinds %}<li><b>{{ kind.label }}</b><span>{{ kind.action }}</span><code>{{ key }}</code></li>{% endfor %}</ul></details>
+  {% endfor %}
+  </div>
+</section>
+
+<section class="band" id="words">
+  <h2>What the words mean</h2>
+  <dl class="words">{% for word, meaning in words %}<div><dt>{{ word }}</dt><dd>{{ meaning }}</dd></div>{% endfor %}</dl>
+  <h3>Who can do what</h3>
+  <dl class="words">{% for role, meaning in roles.items() %}<div><dt>{{ role | title }}</dt><dd>{{ meaning }}</dd></div>{% endfor %}</dl>
+  <p class="muted">Every change is kept in the activity list with the person's name.</p>
+</section>
+
+<section class="last">
+  <h2>See it with a full month of data</h2>
+  <a class="button big" href="/overview">Open the app {{ icon("arrow") }}</a>
+</section>
+</main>
+<footer class="land-end"><p>Built for the Pilgrim AI Intern challenge. All orders, customers and payments here are made up.</p></footer>
+</body>
+</html>

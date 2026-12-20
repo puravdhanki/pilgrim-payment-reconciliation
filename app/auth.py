@@ -102,7 +102,7 @@ def login(request: Request, session: Annotated[Session, Depends(get_session)], u
     if user is None:
         failures[address].append(time.time())
         return login_form(request, 401, username=username[:80], error="That login ID and password do not match.")
-    response = RedirectResponse("/", 303)
+    response = RedirectResponse("/overview", 303)
     response.set_cookie(COOKIE, signer().dumps({"id": user.id, "mark": password_mark(user)}), max_age=MAX_AGE,
                         httponly=True, samesite="lax", secure=request.url.scheme == "https")
     return response

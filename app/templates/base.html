@@ -1,25 +1,52 @@
+{% from "icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Overview{% endblock %} · Payment reconciliation</title>
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/app.js" defer></script>
+<link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ asset('app.js') }}" defer></script>
 </head>
-<body>
-<header class="top">
-  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="24" height="24">Payment reconciliation</a>
-  <nav>
-    {% for key, href, text in [("overview", "/", "Overview"), ("exceptions", "/exceptions", "Problems"), ("orders", "/orders", "Find an order"), ("upload", "/upload", "Upload files"), ("guide", "/guide", "Guide"), ("activity", "/activity", "Activity"), ("settings", "/settings", "Settings")] if (key != "activity" or may("finance")) and (key != "settings" or may("admin")) %}
-    <a href="{{ href }}{% if month and key in ('overview', 'exceptions') %}?month={{ month }}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{{ text }}</a>
+<body class="app">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="topbar">
+  <button class="ghost" data-menu aria-expanded="false" aria-controls="side" aria-label="Menu">{{ icon("menu") }}</button>
+  <a class="brand" href="/overview"><img src="{{ asset('icon.svg') }}" alt="" width="26" height="26">Reconciliation</a>
+  <button class="ghost" data-find aria-label="Find an order">{{ icon("orders") }}</button>
+</header>
+<div class="shade" data-close-menu></div>
+<aside class="side" id="side">
+  <a class="brand" href="/overview"><img src="{{ asset('icon.svg') }}" alt="" width="32" height="32"><span>Payment<br>reconciliation</span></a>
+  <button class="quick" data-find>{{ icon("orders") }}<span>Quick find</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Main">
+    {% for key, href, text in [("overview", "/overview", "Overview"), ("exceptions", "/exceptions", "Problems"), ("orders", "/orders", "Orders"), ("upload", "/upload", "Upload files"), ("activity", "/activity", "Activity"), ("settings", "/settings", "Settings")] if (key != "activity" or may("finance")) and (key != "settings" or may("admin")) %}
+    <a href="{{ href }}{% if month and key in ('overview', 'exceptions') %}?month={{ month }}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{% if page == key %}<span class="pill"></span>{% endif %}{{ icon(key) }}<span>{{ text }}</span>{% if key == "exceptions" and waiting %}<span class="count" title="Open problems">{{ waiting }}</span>{% endif %}</a>
     {% endfor %}
   </nav>
-  <span class="who">{{ user.name }}{% if user.name != user.role | title %} <span class="muted">{{ user.role | title }}</span>{% endif %}</span>
-  <form method="post" action="/logout"><button class="link">Log out</button></form>
-</header>
-{% if not may("finance") %}<p class="banner">You can look at everything here. Uploading files and resolving problems need a Finance login.</p>{% endif %}
-<main>{% block main %}{% endblock %}</main>
+  <div class="side-end">
+    <a class="side-link" href="/">{{ icon("about") }}<span>How this works</span></a>
+    <div class="me">
+      <span class="avatar" aria-hidden="true">{{ user.name[:1] | upper }}</span>
+      <span class="me-name"><b>{{ user.name }}</b><small>{{ user.role | title }}</small></span>
+      <form method="post" action="/logout"><button class="ghost" aria-label="Log out" title="Log out">{{ icon("logout") }}</button></form>
+    </div>
+  </div>
+</aside>
+<main id="main" tabindex="-1">
+{% if not may("finance") %}<p class="notice">You can look at everything here. Uploading files and resolving problems need a Finance login.</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+
+<dialog class="palette" data-palette aria-label="Find an order">
+  <form action="/orders" method="get">
+    {{ icon("orders") }}<input type="search" name="q" placeholder="Order ID, payment ID, email, amount, AWB or UTR" aria-label="Find an order" autocomplete="off" maxlength="100">
+    <button class="ghost" type="button" data-close aria-label="Close">{{ icon("close") }}</button>
+  </form>
+  <div class="hits" data-hits aria-live="polite"></div>
+</dialog>
+<div class="toast" data-toast role="status"></div>
+{% block end %}{% endblock %}
 </body>
 </html>

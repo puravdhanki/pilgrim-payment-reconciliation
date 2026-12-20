@@ -4,7 +4,7 @@
 <h1>Settings</h1>
 <p class="error" role="alert" data-message hidden></p>
 
-<h2>When money counts as late</h2>
+<h2 class="gap-top">When money counts as late</h2>
 <p>Until these days pass, unpaid money shows as on its way. After them it shows as a problem. Saving works out every month again.</p>
 <form class="filters" data-send="PUT" data-url="/api/limits">
   <label>Days for a gateway to pay <input type="number" name="gateway_days" min="1" max="30" value="{{ limits.gateway_days }}" required></label>
@@ -13,9 +13,9 @@
   <button class="primary">Save limits</button>
 </form>
 
-<h2>Logins</h2>
+<h2 class="gap-top">Logins</h2>
 <ul>{% for role, meaning in roles.items() %}<li><b>{{ role | title }}</b>: {{ meaning }}</li>{% endfor %}</ul>
-<div class="scroll"><table>
+<div class="scroll card"><table>
 <thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th><th>Change</th></tr></thead>
 <tbody>{% for p in people %}<tr>
   <td>{{ p.name }}</td><td><code>{{ p.username }}</code></td><td>{{ p.role | title }}</td>
@@ -29,7 +29,7 @@
 </tr>{% endfor %}</tbody>
 </table></div>
 
-<h2>Add a login</h2>
+<h2 class="gap-top">Add a login</h2>
 <form class="filters" data-send="POST" data-url="/api/accounts">
   <label>Name <input name="name" maxlength="60" required></label>
   <label>Email or login ID <input name="username" pattern="[a-z0-9][a-z0-9._@+\-]{2,59}" title="An email address, or 3 to 60 small letters and numbers" autocapitalize="none" autocomplete="off" required></label>

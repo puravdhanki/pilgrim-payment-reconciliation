@@ -1,54 +1,40 @@
+{% from "icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log in · Payment reconciliation</title>
-<meta name="description" content="Checks that every order was paid and every rupee reached the bank.">
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/app.js" defer></script>
+<link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ asset('app.js') }}" defer></script>
 </head>
 <body class="login">
 <main>
-<section class="intro" id="about">
-  <p class="brand"><img src="/static/icon.svg" alt="" width="28" height="28">Payment reconciliation</p>
-  <h1>Did every rupee reach the bank?</h1>
-  <p class="lead">An online store sells about 5,000 orders a month. The money passes through payment gateways and couriers before it reaches the bank, and some goes missing on the way. This app finds it for the finance team.</p>
-
-  <h2>How one ₹1,000 order is checked</h2>
-  <ol class="flow">
-    <li><b>Order</b><span>Customer pays ₹1,000</span></li>
-    <li><b>Gateway</b><span>Keeps ₹23.60 in fees and GST</span></li>
-    <li><b>Settlement</b><span>Sends ₹976.40 in a daily batch</span></li>
-    <li><b>Bank</b><span>Counted only once it is here</span></li>
-  </ol>
-
-  <h2>What you get</h2>
-  <ul>
-    <li>How much should have come in, how much did, and how much is on its way</li>
-    <li>A list of every problem, such as a double charge, a failed refund or a missing transfer</li>
-    <li>The reason for each one and what to do next</li>
-  </ul>
+<section class="pitch">
+  <a class="brand" href="/"><img src="{{ asset('icon.svg') }}" alt="" width="30" height="30">Payment reconciliation</a>
+  <div>
+    <p class="pitch-line">Did every rupee reach the bank?</p>
+    <p>This app checks each order against the gateway, the courier and the bank statement, and gives the finance team a list of what went wrong.</p>
+    <a class="more" href="/">See how it works {{ icon("arrow") }}</a>
+  </div>
 </section>
-
 <section class="enter">
-  <div class="narrow"><p class="brand"><img src="/static/icon.svg" alt="" width="24" height="24">Payment reconciliation</p><p>Checks that every order was paid and every rupee reached the bank. <a href="#about">How it works</a></p></div>
   <form method="post" action="/login">
-    <h2>Log in</h2>
-    {% if shared_password %}<div class="shared"><p>This account opens everything, with one full month of made-up data. It is filled in below, so just press Log in.</p>
-    <p>Email <code>{{ shared_name }}</code><br>Password <code>{{ shared_password }}</code></p></div>{% endif %}
+    <h1>Log in</h1>
+    {% if shared_password %}<div class="shared"><p>This shared account opens everything. It is already filled in, so just press Log in.</p>
+    <dl><div><dt>Email</dt><dd><code>{{ shared_name }}</code></dd></div><div><dt>Password</dt><dd><code>{{ shared_password }}</code></dd></div></dl></div>{% endif %}
     <label for="username">Email or login ID</label>
-    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username or (shared_name if shared_password) }}" required autofocus{% if error %} aria-invalid="true"{% endif %}>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username or (shared_name if shared_password) }}" required{% if error %} aria-invalid="true"{% endif %}>
     <label for="password">Password</label>
     <div class="password">
       <input id="password" name="password" type="password" value="{{ shared_password if not error }}" autocomplete="current-password" required{% if error %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
       <button type="button" data-show-password aria-controls="password">Show</button>
     </div>
     {% if error %}<p class="error" id="login-error" role="alert">{{ error }}</p>{% endif %}
-    <button class="primary">Log in</button>
+    <button class="primary big" autofocus>Log in</button>
+    <p class="muted small">All orders, customers and payments here are made up.</p>
   </form>
-  <p class="muted small">Built for the Pilgrim AI Intern challenge. All orders, customers and payments here are made up.</p>
 </section>
 </main>
 </body>

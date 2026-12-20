@@ -1,4 +1,6 @@
 """Jinja setup and the display filters pages share."""
+import hashlib
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Request
@@ -31,6 +33,14 @@ def day(d) -> str:
     return f"{d.day} {d:%b %Y}"
 
 
+@lru_cache
+def asset(name: str) -> str:
+    """A static file's address with a mark of its content, so browsers fetch it again after a change."""
+    content = (Path(__file__).parent / "static" / name).read_bytes()
+    return f"/static/{name}?v={hashlib.sha256(content).hexdigest()[:10]}"
+
+
+templates.env.globals["asset"] = asset
 templates.env.filters |= {"inr": inr, "ist": ist, "day": day}
 
 

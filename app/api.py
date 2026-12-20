@@ -19,6 +19,7 @@ from app.razorpay_client import RazorpayClient, RazorpayError, sync_payments
 from app.recon.catalog import CATALOG
 from app.recon.ledger import IST
 from app.recon.service import latest_run, months_with_orders, run_month, rupees, to_csv
+from app.search import Filters, find_orders
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 Db = Annotated[Session, Depends(get_session)]
@@ -28,6 +29,7 @@ Admin = Annotated[User, Depends(needs("admin"))]
 Role = Literal["viewer", "finance", "admin"]
 Password = Annotated[str, Field(min_length=10, max_length=200)]
 KEPT_ON_RESET = {"users", "settings", "activity"}
+MIN_NOTE = 5  # characters; enough to stop an empty or accidental note
 MAX_FILE = 4 * 1024 * 1024  # Vercel refuses requests over 4.5 MB
 MONEY = {"amount", "total", "net", "fees", "collected", "remitted"}
 
@@ -122,6 +124,8 @@ def decide(exception_id: int, decision: NewDecision, session: Db, user: Finance)
     if e is None:
         raise HTTPException(404, "No such exception")
     note = decision.note.strip()
+    if decision.status == "resolved" and len(note) < MIN_NOTE:
+        raise HTTPException(422, "Write what was done before you resolve this problem.")
     session.add(Decision(month=session.get(ReconRun, e.run_id).month, issue_type=e.issue_type, order_id=e.order_id,
                          payment_id=e.payment_id, status=decision.status, note=note, made_by=user.name))
     record(session, user, "Resolved a problem" if decision.status == "resolved" else "Reopened a problem",
@@ -194,6 +198,12 @@ def change_limits(new: NewLimits, session: Db, user: Admin):
                                                 f"urgent from Rs {new.urgent_rupees}")
     session.commit()
     return new
+
+
+@router.get("/orders")
+def list_orders(session: Db, q: Annotated[str, Query(max_length=100)] = "", by: str = "any", page: int = 1):
+    """Search by order, payment, refund, email, amount, AWB, settlement or bank reference."""
+    return in_rupees(find_orders(session, q, by, Filters(), months_with_orders(session), page))
 
 
 @router.get("/orders/{reference}/trail")

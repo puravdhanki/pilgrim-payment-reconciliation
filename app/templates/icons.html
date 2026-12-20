@@ -1,0 +1,16 @@
+{# One line-icon set on a 24 grid. Always decorative: the text beside it carries the meaning. #}
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ {
+  "overview": '<path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/>',
+  "exceptions": '<path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.1"/>',
+  "orders": '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  "upload": '<path d="M12 16V4M7 8.5l5-5 5 5M4 15v5h16v-5"/>',
+  "activity": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  "settings": '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  "about": '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
+  "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  "close": '<path d="m6 6 12 12M18 6 6 18"/>',
+  "logout": '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',
+  "download": '<path d="M12 4v12M7 11.5l5 5 5-5M4 20h16"/>',
+  "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+}[name] | safe }}</svg>{% endmacro %}

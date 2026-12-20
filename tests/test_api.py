@@ -56,7 +56,7 @@ def test_api_needs_login(env, path):
     assert TestClient(app).get(path).status_code == 401
 
 
-@pytest.mark.parametrize("path", ["/", "/exceptions", "/orders", "/upload"])
+@pytest.mark.parametrize("path", ["/overview", "/exceptions", "/orders", "/upload"])
 def test_pages_redirect_to_login(env, path):
     r = TestClient(app).get(path, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/login")
@@ -113,6 +113,15 @@ def test_resolution_survives_a_rerun(client):
     assert client.patch(f"/api/exceptions/{again['id']}", json={"status": "bogus"}).status_code == 422
 
 
+@pytest.mark.parametrize("note", ["", "    ", "ok"])
+def test_a_problem_cannot_be_resolved_without_saying_what_was_done(client, note):
+    e = client.get("/api/exceptions?month=2026-11&type=DUPLICATE_PAYMENT").json()[0]
+    r = client.patch(f"/api/exceptions/{e['id']}", json={"status": "resolved", "note": note})
+    assert r.status_code == 422 and "Write what" in r.json()["detail"]
+    assert client.patch(f"/api/exceptions/{e['id']}", json={"status": "resolved"}).status_code == 422
+    assert client.get("/api/exceptions?month=2026-11&type=DUPLICATE_PAYMENT").json()[0]["status"] == "open"
+
+
 def test_trail_follows_the_money_to_the_bank(client):
     t = client.get("/api/orders/PG101344/trail").json()
     assert t["payments"][0]["payment_id"] == "1089658079"
@@ -136,9 +145,10 @@ def test_oversized_upload_is_refused(client):
     assert "4 MB" in body["files"][0]["error"]
 
 
-@pytest.mark.parametrize("path", ["/", "/?month=2026-11", "/exceptions?month=2026-11",
+@pytest.mark.parametrize("path", ["/", "/overview", "/overview?month=2026-11", "/exceptions?month=2026-11",
                                   "/exceptions?month=2026-11&type=REFUND_FAILED", "/orders",
                                   "/orders?q=PG102291", "/orders?q=pay_5bvnNByBysqCRi", "/orders?q=nope", "/upload", "/guide",
+                                  "/orders?by=email&q=example.com&page=3&problems=true", "/orders?start=2026-11-05&end=bad",
                                   "/exceptions?month=2026-11&status=resolved"])
 def test_pages_render(client, path):
     r = client.get(path)
@@ -158,16 +168,16 @@ def test_login_page_says_what_the_app_is_for(env):
 
 
 def test_overview_gives_the_answer_in_words(client):
-    page = client.get("/?month=2026-11").text
+    page = client.get("/overview?month=2026-11").text
     assert "\u20b953,62,149.86" in page and "Deal with these first" in page
     assert "\u20b992,102.38" in page  # 1,05,351.68 missing less 13,249.30 that is not ours
 
 
-def test_guide_covers_every_kind_of_problem(client):
+def test_landing_page_is_public_and_covers_every_kind_of_problem(env):
     from html import escape
 
     from app.recon.catalog import CATALOG
-    page = client.get("/guide").text
+    page = TestClient(app).get("/").text
     assert all(escape(kind.label) in page for kind in CATALOG.values())
 
 
@@ -231,7 +241,7 @@ def test_shared_login_is_on_the_page_and_opens_everything(client):
     page = TestClient(app).get("/login").text
     assert "finance@example.com" in page and "shared-password" in page
     shared = login("finance@example.com", "shared-password")
-    for path in ("/", "/exceptions", "/orders?q=PG102291", "/upload", "/guide", "/activity"):
+    for path in ("/overview", "/exceptions", "/orders?q=PG102291", "/upload", "/guide", "/activity"):
         assert shared.get(path).status_code == 200
     assert "data-resolve" in shared.get("/exceptions").text and "data-upload" in shared.get("/upload").text
     assert "data-reset" not in shared.get("/upload").text

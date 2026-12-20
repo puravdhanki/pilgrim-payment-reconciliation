@@ -26,8 +26,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Payment reconciliation", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-for module in (webhooks, auth, api, pages):
-    app.include_router(module.router)
+for router in (webhooks.router, auth.router, api.router, pages.public, pages.router):
+    app.include_router(router)
 
 
 @app.exception_handler(auth.NotLoggedIn)

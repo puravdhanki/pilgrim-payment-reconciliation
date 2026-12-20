@@ -1,15 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Overview{% endblock %}
+{% from "icons.html" import icon %}
 {% block main %}
 {% if not month %}
+<div class="blank">
 <h1>Start by uploading a month</h1>
 <p class="lead">This app compares what the store sold with what reached the bank, and lists every order where the money does not match.</p>
-<ol class="steps">
-  <li><b>Upload the files.</b> Store orders, gateway and courier reports, and the bank statement.</li>
-  <li><b>Read the result.</b> You see what came in, what is on its way and what is missing.</li>
-  <li><b>Work through the problems.</b> Each one says what happened and what to do next.</li>
-</ol>
-<p><a class="button primary" href="/upload">Upload files</a> <a class="button" href="/guide">Read the guide</a></p>
+<p class="actions"><a class="button primary" href="/upload">Upload files</a> <a class="button" href="/">See how it works</a></p>
+</div>
 {% else %}
 <div class="head">
   <div>
@@ -22,48 +19,48 @@
 </div>
 
 <section class="money" aria-label="Where the month's money is">
-  {% if bar %}<svg class="bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">{% for name, x, width in bar %}<rect class="{{ name }}" x="{{ x }}" width="{{ width }}" height="1"/>{% endfor %}</svg>{% endif %}
-  <div class="figures">
-    <div><span>Should have come in</span><strong>{{ t.expected | inr }}</strong><small>Orders, less fees and refunds</small></div>
-    <div><span class="key received">Reached the bank</span><strong>{{ t.received | inr }}</strong><small>Found in the bank statement</small></div>
-    <div><span class="key transit">On its way</span><strong>{{ t.in_transit | inr }}</strong><small>Not due yet</small></div>
-    <div><span class="key gap">Missing</span><strong>{{ gap | inr }}</strong><small>Shortfalls, less extra money received</small></div>
+  <div class="money-top">
+    <p>Reached the bank</p><strong>{{ t.received | inr }}</strong>
+    <p>of {{ t.expected | inr }} that should have come in, after fees and refunds</p>
   </div>
+  {% if bar %}<svg class="bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">{% for name, x, width in bar %}<rect class="{{ name }}" x="{{ x }}" width="{{ width }}" height="1"/>{% endfor %}</svg>{% endif %}
+  <dl class="parts">
+    {% for name, text, amount, note in [("received", "Reached the bank", t.received, "Found in the bank statement"), ("transit", "On its way", t.in_transit, "Not due yet"), ("gap", "Missing", gap, "Shortfalls, less extra money received")] %}
+    <div><dt class="key {{ name }}">{{ text }}{% if bar %} <span>{{ "%.1f" | format(bar[loop.index0][2]) }}%</span>{% endif %}</dt><dd>{{ amount | inr }}<small>{{ note }}</small></dd></div>
+    {% endfor %}
+  </dl>
 </section>
 
 {% if first %}
 <section>
-  <h2>Deal with these first</h2>
-  <ul class="first">
+  <div class="head"><h2>Deal with these first</h2><a class="more" href="/exceptions?month={{ month }}">See all {{ open | length }} open problems {{ icon("arrow") }}</a></div>
+  <ul class="rows card">
   {% for e in first %}
-    <li><div><b>{{ e.label }}</b>{% if e.order_id %} <a href="/orders?q={{ e.order_id | urlencode }}">{{ e.order_id }}</a>{% endif %}<br>{{ e.action }}</div><strong>{{ e.amount | inr }}</strong></li>
+    <li><div><b>{{ e.label }}</b>{% if e.order_id %} <a href="/orders?q={{ e.order_id | urlencode }}&amp;month={{ month }}">{{ e.order_id }}</a>{% endif %}<p>{{ e.action }}</p></div><strong>{{ e.amount | inr }}</strong></li>
   {% endfor %}
   </ul>
-  <p><a class="button primary" href="/exceptions?month={{ month }}&amp;status=open">See all {{ open | length }} open problems</a></p>
 </section>
 {% endif %}
 
 <div class="columns">
 <section>
   <h2>Problems by type</h2>
-  <p class="muted">Choose one to see each case.</p>
   {% if groups %}
-  <div class="scroll"><table>
-    <thead><tr><th>Problem</th><th class="num">Open</th><th class="num">Amount</th></tr></thead>
-    <tbody>
+  <ul class="types card">
     {% for kind, key, g in groups %}
-      <tr><td><a href="/exceptions?month={{ month }}&amp;type={{ key }}">{{ kind.label }}</a></td>
-      <td class="num">{{ g.open }} of {{ g.count }}</td><td class="num">{{ g.amount | inr }}</td></tr>
+    <li><a href="/exceptions?month={{ month }}&amp;type={{ key }}&amp;status=all">
+      <span>{{ kind.label }} <small>{{ g.open }} of {{ g.count }} open</small></span><b>{{ g.amount | inr }}</b>
+      <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="{{ [g.amount / (groups[0][2].amount or 1) * 100, 1] | max | round(2) }}" height="1"/></svg></a></li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
   {% else %}<p>No problems this month.</p>{% endif %}
 </section>
 
 <section>
   <h2>Does every rupee add up?</h2>
-  <p class="muted">{% if t.difference %}No. {{ t.difference | inr }} is still unexplained, so check the notes below.{% else %}Yes. The last line is zero, so nothing is left unexplained.{% endif %}</p>
-  <div class="scroll"><table class="sum">
+  <div class="card tie">
+  <p class="verdict {{ 'bad' if t.difference else 'good' }}">{% if t.difference %}No. {{ t.difference | inr }} is still unexplained, so check the notes below.{% else %}{{ icon("check") }} Yes. Nothing is left unexplained.{% endif %}</p>
+  <table class="sum">
     <tbody>
     <tr><td>Order value</td><td class="num">{{ t.orders | inr }}</td></tr>
     <tr><td>Less gateway fees and GST</td><td class="num">{{ -t.fees | inr }}</td></tr>
@@ -76,7 +73,8 @@
     <tr><td>Less extra money we may have to return</td><td class="num">{{ -t.excess | inr }}</td></tr>
     <tr class="total"><td>Unexplained</td><td class="num {{ 'bad' if t.difference else 'good' }}">{{ t.difference | inr }}</td></tr>
     </tbody>
-  </table></div>
+  </table>
+  </div>
 </section>
 </div>
 
@@ -87,5 +85,5 @@
 </section>
 {% endif %}
 {% endif %}
-{% if month %}<p class="muted">{{ month_name }} is checked against a bank statement and reports up to {{ run.as_of | day }}.{% else %}<p class="muted">{% endif %} {% if webhooks.events %}{{ "{:,}".format(webhooks.events) }} live gateway events received, the last on {{ webhooks.last_received | ist }}.{% else %}No live gateway events received yet.{% endif %}</p>
+<p class="muted foot">{% if month %}{{ month_name }} is checked against a bank statement and reports up to {{ run.as_of | day }}. {% endif %}{% if webhooks.events %}{{ "{:,}".format(webhooks.events) }} live gateway events received, the last on {{ webhooks.last_received | ist }}.{% else %}No live gateway events received yet.{% endif %}</p>
 {% endblock %}
