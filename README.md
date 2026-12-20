@@ -1,4 +1,4 @@
-# Payment reconciliation
+# Payment Reconciliation
 
 Live: https://pilgrim-payment-reconciliation-xi.vercel.app (the login page shows one shared account that opens all the data)
 

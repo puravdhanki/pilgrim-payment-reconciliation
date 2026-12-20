@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Overview{% endblock %} · Payment reconciliation</title>
+<title>{% block title %}Overview{% endblock %} · Payment Reconciliation</title>
 <link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
 <link rel="stylesheet" href="{{ asset('style.css') }}">
 <script src="{{ asset('app.js') }}" defer></script>
@@ -18,7 +18,7 @@
 </header>
 <div class="shade" data-close-menu></div>
 <aside class="side" id="side">
-  <a class="brand" href="/overview"><img src="{{ asset('icon.svg') }}" alt="" width="32" height="32"><span>Payment<br>reconciliation</span></a>
+  <a class="brand" href="/overview"><img src="{{ asset('icon.svg') }}" alt="" width="32" height="32"><span>Payment<br>Reconciliation</span></a>
   <button class="quick" data-find aria-label="Quick find">{{ icon("orders") }}<span>Quick find</span><kbd>Ctrl K</kbd></button>
   <nav aria-label="Main">
     {% for key, href, text in [("overview", "/overview", "Overview"), ("exceptions", "/exceptions", "Problems"), ("orders", "/orders", "Orders"), ("upload", "/upload", "Upload files"), ("activity", "/activity", "Activity"), ("settings", "/settings", "Settings")] if (key != "activity" or may("finance")) and (key != "settings" or may("admin")) %}

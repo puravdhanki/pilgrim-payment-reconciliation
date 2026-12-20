@@ -24,7 +24,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Payment reconciliation", lifespan=lifespan)
+app = FastAPI(title="Payment Reconciliation", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 for router in (webhooks.router, auth.router, api.router, pages.public, pages.router):
     app.include_router(router)
