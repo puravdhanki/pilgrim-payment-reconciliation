@@ -3,7 +3,7 @@
     python scripts/check_live.py https://your-app.example.com
     python scripts/check_live.py https://your-app.example.com --skip-webhooks
 
-Reads APP_PASSWORD and WEBHOOK_SECRET from .env. Safe to run again: nothing is counted twice.
+Reads APP_PASSWORD, DEMO_PASSWORD and WEBHOOK_SECRET from .env. Safe to run again: nothing is counted twice.
 """
 import argparse
 import subprocess
@@ -38,6 +38,15 @@ def check_answers(http: httpx.Client, when: str) -> None:
           f"{summary['exceptions']} problems")
 
 
+def check_demo(url: str, password: str) -> None:
+    with httpx.Client(base_url=url, timeout=90) as demo:
+        r = demo.post("/login", data={"username": "demo", "password": password})
+        check("Demo login works", r.status_code == 303)
+        check("Demo can see November", demo.get("/api/summary", params=MONTH).json().get("exceptions") == 51)
+        r = demo.post("/api/uploads", files=[("files", ("x.csv", b"a,b", "text/csv"))])
+        check("Demo cannot upload", r.status_code == 403)
+
+
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("url")
@@ -47,8 +56,8 @@ def main() -> None:
     url = a.url.rstrip("/")
     with httpx.Client(base_url=url, timeout=90) as http:
         check("App is up", http.get("/health").status_code == 200)
-        r = http.post("/login", data={"password": env.get("APP_PASSWORD") or ""})
-        check("Login works", r.status_code == 303)
+        r = http.post("/login", data={"username": "admin", "password": env.get("APP_PASSWORD") or ""})
+        check("Admin login works", r.status_code == 303)
         if url.startswith("https"):
             check("Login cookie is HTTPS only", "secure" in r.headers["set-cookie"].lower())
         files = [("files", (p.name, p.read_bytes(), "text/csv")) for p in sorted(DATA.glob("*.csv"))]
@@ -56,6 +65,7 @@ def main() -> None:
         errors = [f"{x['file']}: {x['error']}" for x in results if not x["ok"]]
         check("All nine files load", len(results) == 9 and not errors, "; ".join(errors))
         check_answers(http, "after the files")
+        check_demo(url, env.get("DEMO_PASSWORD") or "")
         if not a.skip_webhooks:
             print("Sending about 3,800 webhooks one by one. This can take 15 minutes or more...", flush=True)
             out = subprocess.run([sys.executable, str(DATA / "webhook_emitter.py"), "--url", f"{url}/webhooks/payments",

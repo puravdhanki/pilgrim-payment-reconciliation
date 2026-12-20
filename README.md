@@ -1,6 +1,6 @@
 # Payment reconciliation
 
-Live: https://pilgrim-payment-reconciliation-xi.vercel.app (the password is in the portal's reviewer-access field)
+Live: https://pilgrim-payment-reconciliation-xi.vercel.app (the login page has a read-only demo login; the admin login is in the portal's reviewer-access field)
 
 Tells a finance team, for any month, how much money should have come in, how much reached the bank, what is on its way, and every exception with the reason for it.
 
@@ -17,7 +17,7 @@ cp .env.example .env                                  # then fill in the values
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
 
-Open http://localhost:8000, log in with `APP_PASSWORD`, and upload the CSV files.
+Open http://localhost:8000, log in as `admin` with `APP_PASSWORD`, and upload the CSV files.
 
 ## Send the webhooks
 
@@ -34,9 +34,19 @@ python scripts/check_emitter.py                                       # replay t
 python scripts/check_live.py <app URL>                                # load November into a running app, replay the webhooks, check the answers
 ```
 
+## Roles
+
+| Role | Can do |
+|---|---|
+| Viewer | Look at everything and download `exceptions.csv`. The `demo` login is a viewer |
+| Finance | Also upload files, fetch payments and resolve problems |
+| Admin | Also manage logins, change the day limits and clear data |
+
+`admin` and `demo` come from environment variables. Admins add everyone else on the Settings page.
+
 ## API
 
-Interactive docs are at `/docs`. Every `/api` route needs the login cookie.
+Interactive docs are at `/docs`. Every `/api` route needs the login cookie, and routes that change something need the Finance or Admin role.
 
 | Route | What it does |
 |---|---|
@@ -48,5 +58,7 @@ Interactive docs are at `/docs`. Every `/api` route needs the login cookie.
 | `PATCH /api/exceptions/{id}` | Mark resolved or reopen, with a note |
 | `GET /api/orders/{id}/trail` | One order from store to bank |
 | `POST /api/runs?month=` | Reconcile again |
-| `POST /api/reset` | Deletes all loaded data, after typing DELETE |
+| `POST /api/reset` | Admin. Deletes all loaded data, after typing DELETE |
+| `POST /api/accounts`, `PATCH /api/accounts/{id}` | Admin. Add or change a login |
+| `PUT /api/limits` | Admin. Days before money counts as late |
 | `POST /api/sync/razorpay?month=` | Fetch payments from Razorpay test mode |
