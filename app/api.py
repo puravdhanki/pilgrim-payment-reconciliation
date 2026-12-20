@@ -131,7 +131,7 @@ def decide(exception_id: int, decision: NewDecision, session: Db, user: Finance)
 
 
 class NewAccount(BaseModel):
-    username: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{2,29}$")
+    username: str = Field(pattern=r"^[a-z0-9][a-z0-9._@+-]{2,59}$")
     name: str = Field(min_length=1, max_length=60)
     role: Role
     password: Password

@@ -17,7 +17,7 @@ def env():
     mp = pytest.MonkeyPatch()
     mp.setenv("APP_PASSWORD", "test-password")
     mp.setenv("SESSION_SECRET", "test-session-secret")
-    mp.setenv("DEMO_PASSWORD", "demo-password")
+    mp.setenv("SHARED_PASSWORD", "shared-password")
     engine = make_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as s:
@@ -153,7 +153,7 @@ def test_search_text_is_escaped(client):
 
 def test_login_page_says_what_the_app_is_for(env):
     page = TestClient(app).get("/login").text
-    for words in ("every rupee", "finance team", "Reviewer access", "made up"):
+    for words in ("every rupee", "finance team", "made up"):
         assert words in page
 
 
@@ -221,16 +221,31 @@ def test_event_saved_during_a_run_is_not_missed(client, monkeypatch):
 # ---- accounts and roles ----
 
 @pytest.fixture(scope="module")
-def demo(client):
-    return login("demo", "demo-password")
+def viewer(client):
+    new = {"username": "view@example.com", "name": "Vik", "role": "viewer", "password": "a-long-password"}
+    assert client.post("/api/accounts", json=new).status_code == 201
+    return login("view@example.com", "a-long-password")
 
 
-def test_demo_login_is_shown_and_can_look_at_everything(demo):
+def test_shared_login_is_on_the_page_and_opens_everything(client):
     page = TestClient(app).get("/login").text
-    assert "demo-password" in page and "Open the demo" in page
-    for path in ("/", "/exceptions", "/orders?q=PG102291", "/upload", "/guide", "/api/exceptions.csv?month=2026-11"):
-        assert demo.get(path).status_code == 200
-    page = demo.get("/exceptions").text + demo.get("/upload").text
+    assert "finance@example.com" in page and "shared-password" in page
+    shared = login("finance@example.com", "shared-password")
+    for path in ("/", "/exceptions", "/orders?q=PG102291", "/upload", "/guide", "/activity"):
+        assert shared.get(path).status_code == 200
+    assert "data-resolve" in shared.get("/exceptions").text and "data-upload" in shared.get("/upload").text
+    assert "data-reset" not in shared.get("/upload").text
+    for method, path, body in ADMIN_ONLY:  # anyone can open this account, so it must not delete data
+        assert shared.request(method, path, **body).status_code == 403
+
+
+def test_login_page_is_plain_without_a_shared_password(env, monkeypatch):
+    monkeypatch.setenv("SHARED_PASSWORD", "")
+    assert "finance@example.com" not in TestClient(app).get("/login").text
+
+
+def test_viewer_sees_no_buttons_that_change_things(viewer):
+    page = viewer.get("/exceptions").text + viewer.get("/upload").text
     assert not any(form in page for form in ("data-resolve", "data-upload", "data-sync", "data-reset"))
 
 
@@ -244,12 +259,12 @@ ADMIN_ONLY = [("post", "/api/reset", {"json": {"confirm": "DELETE"}}),
 
 
 @pytest.mark.parametrize("method,path,body", CHANGES + ADMIN_ONLY)
-def test_demo_cannot_change_anything(demo, method, path, body):
-    r = demo.request(method, path, **body)
-    assert r.status_code == 403 and "demo login" in r.json()["detail"]
+def test_viewer_cannot_change_anything(viewer, method, path, body):
+    r = viewer.request(method, path, **body)
+    assert r.status_code == 403 and "viewer" in r.json()["detail"]
 
 
-def test_every_api_change_needs_a_role(demo):
+def test_every_api_change_needs_a_role():
     """A new route that forgets its role check fails here."""
     tested = {(m, p.split("?")[0]) for m, p, _ in CHANGES + ADMIN_ONLY}
     tested = {(m, "/".join("*" if part.isdigit() else part for part in p.split("/"))) for m, p in tested}

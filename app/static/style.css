@@ -97,7 +97,7 @@ button:disabled { opacity: .5; cursor: default; }
 [aria-invalid] { border-color: var(--bad); }
 .small { font-size: .875rem; }
 .narrow { display: none; }
-.demo { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; }
+.shared { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; display: grid; gap: .5rem; }
 .who { font-size: .9375rem; font-weight: 600; } .who .muted { font-weight: 400; margin-left: .25rem; }
 .banner { margin: 0; max-width: none; padding: .625rem 1.5rem; background: var(--warn); font-size: .9375rem; }
 .history summary { font-weight: 400; color: var(--muted); font-size: .9375rem; } .history ul { margin: 0 0 .5rem; }

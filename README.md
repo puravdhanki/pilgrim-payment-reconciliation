@@ -1,6 +1,6 @@
 # Payment reconciliation
 
-Live: https://pilgrim-payment-reconciliation-xi.vercel.app (the login page has a read-only demo login; the admin login is in the portal's reviewer-access field)
+Live: https://pilgrim-payment-reconciliation-xi.vercel.app (the login page shows one shared account that opens all the data)
 
 Tells a finance team, for any month, how much money should have come in, how much reached the bank, what is on its way, and every exception with the reason for it.
 
@@ -38,11 +38,11 @@ python scripts/check_live.py <app URL>                                # load Nov
 
 | Role | Can do |
 |---|---|
-| Viewer | Look at everything and download `exceptions.csv`. The `demo` login is a viewer |
-| Finance | Also upload files, fetch payments and resolve problems |
+| Viewer | Look at everything and download `exceptions.csv` |
+| Finance | Also upload files, fetch payments and resolve problems. The shared account is this role |
 | Admin | Also manage logins, change the day limits and clear data |
 
-`admin` and `demo` come from environment variables. Admins add everyone else on the Settings page.
+`finance@example.com` (shared) and `admin` (owner) come from environment variables. Admins add everyone else on the Settings page.
 
 ## API
 

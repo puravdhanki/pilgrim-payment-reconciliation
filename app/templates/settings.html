@@ -32,7 +32,7 @@
 <h2>Add a login</h2>
 <form class="filters" data-send="POST" data-url="/api/accounts">
   <label>Name <input name="name" maxlength="60" required></label>
-  <label>Login ID <input name="username" pattern="[a-z0-9][a-z0-9._\-]{2,29}" title="3 to 30 small letters, numbers, dots or dashes" autocapitalize="none" autocomplete="off" required></label>
+  <label>Email or login ID <input name="username" pattern="[a-z0-9][a-z0-9._@+\-]{2,59}" title="An email address, or 3 to 60 small letters and numbers" autocapitalize="none" autocomplete="off" required></label>
   <label>Role <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == "finance" %}selected{% endif %}>{{ r | title }}</option>{% endfor %}</select></label>
   <label>Password, at least 10 characters <input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
   <button class="primary">Add login</button>

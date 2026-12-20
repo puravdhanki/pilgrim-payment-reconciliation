@@ -16,7 +16,7 @@ ROLES = {  # weakest first; each role can do everything the ones before it can
     "finance": "Can also upload files, fetch payments and resolve problems",
     "admin": "Can also manage logins, change limits and clear data",
 }
-DEMO = "demo"
+SHARED = "finance@example.com"  # example.com is reserved, so this is nobody's real address
 ADMIN = "admin"
 
 
@@ -52,9 +52,9 @@ def find(session: Session, username: str, password: str) -> User | None:
 
 
 def ensure_server_accounts(session: Session) -> None:
-    """The admin and demo logins follow the server's environment variables."""
+    """The shared and admin logins follow the server's environment variables."""
     for username, name, role, password in ((ADMIN, "Admin", "admin", required("APP_PASSWORD")),
-                                           (DEMO, "Demo visitor", "viewer", setting("DEMO_PASSWORD"))):
+                                           (SHARED, "Finance team", "finance", setting("SHARED_PASSWORD"))):
         user = session.scalar(select(User).where(User.username == username))
         if not password:
             if user:

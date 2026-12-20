@@ -81,9 +81,9 @@ def recent_failures(address: str) -> tuple[int, int]:
 
 
 def login_form(request: Request, status_code: int = 200, **context):
-    # The demo login can only look, so the page shows it to everyone.
-    return render(request, "login.html", status_code=status_code, demo_name=accounts.DEMO,
-                  demo_password=setting("DEMO_PASSWORD"), **context)
+    # The data is made up and the shared login cannot delete it, so the page shows it to everyone.
+    return render(request, "login.html", status_code=status_code, shared_name=accounts.SHARED,
+                  shared_password=setting("SHARED_PASSWORD"), **context)
 
 
 @router.get("/login")
@@ -101,7 +101,7 @@ def login(request: Request, session: Annotated[Session, Depends(get_session)], u
     user = accounts.find(session, username, password)
     if user is None:
         failures[address].append(time.time())
-        return login_form(request, 401, username=username[:40], error="That login ID and password do not match.")
+        return login_form(request, 401, username=username[:80], error="That login ID and password do not match.")
     response = RedirectResponse("/", 303)
     response.set_cookie(COOKIE, signer().dumps({"id": user.id, "mark": password_mark(user)}), max_age=MAX_AGE,
                         httponly=True, samesite="lax", secure=request.url.scheme == "https")

@@ -34,25 +34,19 @@
 
 <section class="enter">
   <div class="narrow"><p class="brand"><img src="/static/icon.svg" alt="" width="24" height="24">Payment reconciliation</p><p>Checks that every order was paid and every rupee reached the bank. <a href="#about">How it works</a></p></div>
-  {% if demo_password %}<form method="post" action="/login" class="demo">
-    <h2>Just looking?</h2>
-    <p>The demo login shows one full month of made-up data. It can look at everything and change nothing.</p>
-    <p>Login ID <code>{{ demo_name }}</code> · Password <code>{{ demo_password }}</code></p>
-    <input type="hidden" name="username" value="{{ demo_name }}"><input type="hidden" name="password" value="{{ demo_password }}">
-    <button class="primary">Open the demo</button>
-  </form>{% endif %}
   <form method="post" action="/login">
     <h2>Log in</h2>
-    <label for="username">Login ID</label>
-    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username }}" required autofocus{% if error %} aria-invalid="true"{% endif %}>
+    {% if shared_password %}<div class="shared"><p>This account opens everything, with one full month of made-up data. It is filled in below, so just press Log in.</p>
+    <p>Email <code>{{ shared_name }}</code><br>Password <code>{{ shared_password }}</code></p></div>{% endif %}
+    <label for="username">Email or login ID</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username or (shared_name if shared_password) }}" required autofocus{% if error %} aria-invalid="true"{% endif %}>
     <label for="password">Password</label>
     <div class="password">
-      <input id="password" name="password" type="password" autocomplete="current-password" required{% if error %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
+      <input id="password" name="password" type="password" value="{{ shared_password if not error }}" autocomplete="current-password" required{% if error %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
       <button type="button" data-show-password aria-controls="password">Show</button>
     </div>
     {% if error %}<p class="error" id="login-error" role="alert">{{ error }}</p>{% endif %}
     <button class="primary">Log in</button>
-    <p class="muted">Reviewing this project? A login that can also upload files is in the Reviewer access field of the submission.</p>
   </form>
   <p class="muted small">Built for the Pilgrim AI Intern challenge. All orders, customers and payments here are made up.</p>
 </section>

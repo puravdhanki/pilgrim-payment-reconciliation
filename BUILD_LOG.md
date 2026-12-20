@@ -50,7 +50,7 @@ Expected comes from store orders and received comes from bank credits. They are 
 | Postgres on Neon | Supabase | Free Supabase projects pause when idle, which could break the link during review |
 | The app explains itself: plain words, a next step on every problem and a guide page | Assume finance knows every term | A new team member should be able to use it without training |
 | Vercel, Singapore region | Render | Neon connects to it directly, and Render's free server goes to sleep when idle |
-| Three roles: viewer, finance, admin | One shared password | Finance must know who resolved a problem. A visitor can open the demo without being able to change anything |
+| Three roles: viewer, finance, admin | One shared password | Finance must know who resolved a problem. The shared account on the login page can use everything but cannot delete the data |
 | Keep every decision on a problem | Keep only the latest note | Month-end questions are about who changed what and when |
 | Server-rendered pages | React | Eight simple pages do not need a build step, and there is less to explain and break |
 
@@ -105,7 +105,7 @@ I built this with Claude Code. I chose the track and the direction, and it wrote
 - Before any code, I asked how it would tell payments apart when many customers pay the same amount. That question settled the main rule: match by ID, never by amount.
 - It moved on to submission steps while the app was unfinished. I told it to finish the project first.
 - The first login page was one password box. Nobody new could tell what the app was or why it existed. I asked for a page that explains itself, and that also led to the guide and the plain-word labels.
-- It had one shared password and listed that as a limitation. I asked for roles and a demo login. It also had shared order IDs, dropped rows and fixed day limits on that list, and I told it to fix them instead of writing them down.
+- It had one shared password and listed that as a limitation. I asked for roles, and then for one shared account anyone can open. It also had shared order IDs, dropped rows and fixed day limits on that list, and I told it to fix them instead of writing them down.
 
 **What the AI got wrong**
 
@@ -126,6 +126,7 @@ I built this with Claude Code. I chose the track and the direction, and it wrote
 
 ## 6. What is missing or fragile
 
+- The login page shows the shared account to everyone, because the data is made up. With real data that must go, and each person needs their own login.
 - People cannot change their own password. An admin sets it for them.
 - Razorpay is connected in test mode only, and that test account has no payments in it. Cashfree comes in by file and webhook, not by API.
 - There are no email or Slack alerts. Someone has to open the app to see a new problem.

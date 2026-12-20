@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app import api, auth, pages, webhooks
-from app.accounts import DEMO, ensure_server_accounts
+from app.accounts import ensure_server_accounts
 from app.config import required
 from app.db import create_tables, get_engine
 from app.templating import render
@@ -39,9 +39,7 @@ def not_logged_in(request: Request, _):
 
 @app.exception_handler(auth.NotAllowed)
 def not_allowed(request: Request, _):
-    role = request.state.user.role
-    text = ("The demo login can look at everything but cannot change it." if request.state.user.username == DEMO
-            else f"Your role ({role}) does not allow this. Ask an admin.")
+    text = f"Your role ({request.state.user.role}) does not allow this. Ask an admin."
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": text}, 403)
     return render(request, "not_allowed.html", status_code=403, text=text)
