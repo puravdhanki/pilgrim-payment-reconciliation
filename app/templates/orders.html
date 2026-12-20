@@ -25,13 +25,13 @@
 
 {% if examples %}
 <section><h2>Orders with a problem</h2>
-<ul class="cases">{% for e in examples %}<li><a href="/orders?q={{ e.order_id | urlencode }}"><b>{{ e.order_id }}</b><span>{{ e.label }}</span><strong>{{ e.amount | inr }}</strong></a></li>{% endfor %}</ul></section>
+<ul class="cases">{% for e in examples %}<li><a data-order href="/orders?q={{ e.order_id | urlencode }}"><b>{{ e.order_id }}</b><span>{{ e.label }}</span><strong>{{ e.amount | inr }}</strong></a></li>{% endfor %}</ul></section>
 {% endif %}
 
 {% if trail %}
-<section>
-<div class="head"><h2>{{ trail.order_id or "Payment with no order ID" }}</h2><a class="more" href="/orders">New search {{ icon("arrow") }}</a></div>
-{% if trail.months | length > 1 %}<p>This order ID was used in {{ trail.months | length }} months. {% for m in trail.months %}{% if m == trail.month %}<b>{{ month_name(m) }}</b>{% else %}<a href="/orders?q={{ trail.order_id | urlencode }}&amp;month={{ m }}">{{ month_name(m) }}</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+<section data-trail>
+<div class="head"><h2>{{ trail.order_id or "Payment with no order ID" }}</h2><a class="more again" href="/orders">New search {{ icon("arrow") }}</a></div>
+{% if trail.months | length > 1 %}<p>This order ID was used in {{ trail.months | length }} months. {% for m in trail.months %}{% if m == trail.month %}<b>{{ month_name(m) }}</b>{% else %}<a data-order href="/orders?q={{ trail.order_id | urlencode }}&amp;month={{ m }}">{{ month_name(m) }}</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% for e in trail.issues %}<p class="notice"><b>{{ e.label }}, {{ e.amount | inr }}.</b> {{ e.explanation | replace("Rs ", "₹") }} <a href="/exceptions?month={{ trail.month }}&amp;type={{ e.issue_type }}&amp;status=all">Open in Problems</a></p>{% endfor %}
 {% if trail.order and not trail.issues %}<p class="notice fine"><b>No problem found with this order.</b></p>{% endif %}
 <ol class="trail card">
@@ -57,11 +57,10 @@
 <section>
 <h2>{% if q or filters.used() %}{{ "{:,}".format(found.count) }} orders found{% else %}All orders, newest first{% endif %}</h2>
 <div class="scroll card"><table class="list">
-<thead><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Payment</th><th>Money check</th><th class="num">Amount</th></tr></thead>
+<thead><tr><th>Order</th><th>Placed</th><th>Money check</th><th class="num">Amount</th></tr></thead>
 <tbody>{% for o in found.orders %}<tr>
-  <td><a href="/orders?q={{ o.order_id | urlencode }}&amp;by=order&amp;month={{ o.month }}">{{ o.order_id }}</a></td>
-  <td class="date">{{ o.created_at | ist }}</td><td>{{ o.email }}</td>
-  <td>{{ o.gateway | title if o.gateway else methods.get(o.method, o.method) }}</td>
+  <td><a class="cover" data-order href="/orders?q={{ o.order_id | urlencode }}&amp;by=order&amp;month={{ o.month }}">{{ o.order_id }}</a><small>{{ o.email }}</small></td>
+  <td class="date">{{ o.created_at | ist }}<small>{{ o.gateway | title if o.gateway else methods.get(o.method, o.method) }}</small></td>
   <td>{% for p in o.problems %}<span class="tag{% if p.status == 'resolved' %} done{% endif %}">{{ p.label }}</span> {% else %}<span class="muted">No problem</span>{% endfor %}</td>
   <td class="num">{{ o.total | inr }}</td></tr>{% endfor %}</tbody>
 </table></div>

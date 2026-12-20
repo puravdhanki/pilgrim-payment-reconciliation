@@ -19,7 +19,7 @@
 <div class="shade" data-close-menu></div>
 <aside class="side" id="side">
   <a class="brand" href="/overview"><img src="{{ asset('icon.svg') }}" alt="" width="32" height="32"><span>Payment<br>reconciliation</span></a>
-  <button class="quick" data-find>{{ icon("orders") }}<span>Quick find</span><kbd>Ctrl K</kbd></button>
+  <button class="quick" data-find aria-label="Quick find">{{ icon("orders") }}<span>Quick find</span><kbd>Ctrl K</kbd></button>
   <nav aria-label="Main">
     {% for key, href, text in [("overview", "/overview", "Overview"), ("exceptions", "/exceptions", "Problems"), ("orders", "/orders", "Orders"), ("upload", "/upload", "Upload files"), ("activity", "/activity", "Activity"), ("settings", "/settings", "Settings")] if (key != "activity" or may("finance")) and (key != "settings" or may("admin")) %}
     <a href="{{ href }}{% if month and key in ('overview', 'exceptions') %}?month={{ month }}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{% if page == key %}<span class="pill"></span>{% endif %}{{ icon(key) }}<span>{{ text }}</span>{% if key == "exceptions" and waiting %}<span class="count" title="Open problems">{{ waiting }}</span>{% endif %}</a>
@@ -45,6 +45,10 @@
     <button class="ghost" type="button" data-close aria-label="Close">{{ icon("close") }}</button>
   </form>
   <div class="hits" data-hits aria-live="polite"></div>
+</dialog>
+<dialog class="panel" data-panel aria-label="Order details">
+  <div class="panel-top"><a class="more" data-panel-link href="/orders">Open full page</a><button class="ghost" data-close aria-label="Close">{{ icon("close") }}</button></div>
+  <div data-panel-body aria-live="polite"></div>
 </dialog>
 <div class="toast" data-toast role="status"></div>
 {% block end %}{% endblock %}

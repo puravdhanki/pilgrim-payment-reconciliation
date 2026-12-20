@@ -15,14 +15,16 @@
   <label>Problem <select name="type" data-autosubmit><option value="">All problems</option>{% for label, key in kinds %}<option value="{{ key }}" {% if key == type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label>Month <select name="month" data-autosubmit>{% for value, name in months %}<option value="{{ value }}" {% if value == month %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 </form>
-{% if rows %}<p class="muted">{{ rows | length }} {{ "problem" if rows | length == 1 else "problems" }} worth {{ rows | sum(attribute="amount") | inr }}. Urgent means a customer is owed money or the amount is {{ limits.urgent_amount | inr | replace(".00", "") }} or more.</p>{% endif %}
+{% for name, rows in sets %}
+<section class="group">
+<div class="group-head"><h2>{{ name or ("Resolved" if status == "resolved" else "Problems") }} <span>{{ rows | length }}</span></h2>{% if name == "Urgent" %}<p>A customer is owed money, or it is {{ limits.urgent_amount | inr | replace(".00", "") }} or more</p>{% endif %}<strong>{{ rows | sum(attribute="amount") | inr }}</strong></div>
 <div class="issues">
 {% for e in rows %}
-<article class="issue {{ e.status }}" data-id="{{ e.id }}" data-text="{{ e.order_id }} {{ e.payment_id }} {{ e.label }} {{ e.explanation }}">
+<article class="issue {{ e.status }}" data-id="{{ e.id }}" data-done="{{ catalog[e.issue_type].done }}" data-text="{{ e.order_id }} {{ e.payment_id }} {{ e.label }} {{ e.explanation }}">
   <div>
-    <h2><span data-label>{{ e.label }}</span>{% if e.status == "resolved" %} <span class="tag done">Resolved</span>{% elif e.urgent %} <span class="tag">Urgent</span>{% endif %}</h2>
+    <h3><span data-label>{{ e.label }}</span>{% if e.status == "resolved" %} <span class="tag done">Resolved</span>{% endif %}</h3>
     <p>{{ e.explanation | replace("Rs ", "₹") }}</p>
-    <p class="ids">{% if e.order_id %}<span>Order <a href="/orders?q={{ e.order_id | urlencode }}&amp;month={{ month }}">{{ e.order_id }}</a></span>{% endif %}
+    <p class="ids">{% if e.order_id %}<span>Order <a data-order href="/orders?q={{ e.order_id | urlencode }}&amp;month={{ month }}">{{ e.order_id }}</a></span>{% endif %}
       {% if e.payment_id %}<span>Reference <code>{{ e.payment_id }}</code></span>{% endif %}</p>
     <p class="next"><b>Next step</b> <span data-action>{{ e.action }}</span></p>
     {% if e.history %}<details class="history"><summary>{{ "Resolved" if e.status == "resolved" else "Reopened" }} by {{ e.history[-1].by }} on {{ e.history[-1].at | ist }}{% if e.note %}: “{{ e.note }}”{% endif %}</summary>
@@ -33,8 +35,10 @@
     {% if may("finance") %}<button data-resolve="{{ 'open' if e.status == 'resolved' else 'resolved' }}" aria-label="{{ 'Reopen' if e.status == 'resolved' else 'Resolve' }}: {{ e.label }} {{ e.order_id or e.payment_id }}">{{ "Reopen" if e.status == "resolved" else "Resolve" }}</button>{% endif %}
   </div>
 </article>
-{% else %}<div class="blank"><h2>{{ {"open": "Nothing is waiting here", "resolved": "Nothing is resolved here yet"}.get(status, "No problems match") }}</h2><p><a href="/exceptions?month={{ month }}&amp;status=all">Show every problem this month</a></p></div>{% endfor %}
+{% endfor %}
 </div>
+</section>
+{% else %}<div class="blank"><h2>{{ {"open": "Nothing is waiting here", "resolved": "Nothing is resolved here yet"}.get(status, "No problems match") }}</h2><p><a href="/exceptions?month={{ month }}&amp;status=all">Show every problem this month</a></p></div>{% endfor %}
 <p data-none hidden>Nothing matches that search.</p>
 {% endif %}
 {% endblock %}
@@ -45,6 +49,7 @@
     <p><span data-about></span>, <strong data-worth></strong></p>
     <p class="next" data-next><b>Next step</b> <span></span></p>
     <label for="note" data-note-label></label>
+    <div class="starts" data-starts role="group" aria-label="Start the note with"></div>
     <textarea id="note" name="note" rows="3" maxlength="500" aria-describedby="note-help note-error"></textarea>
     <p class="muted small" id="note-help" data-note-help></p>
     <p class="error" id="note-error" role="alert"></p>

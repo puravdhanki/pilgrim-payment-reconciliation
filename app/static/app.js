@@ -27,7 +27,31 @@ on("click", "[data-menu]", () => menu(true));
 on("click", "[data-close-menu]", () => menu(false));
 addEventListener("keydown", e => { if (e.key === "Escape" && page.classList.contains("menu-open")) menu(false); });
 
+// ---- an order opens beside the page you are on. Ctrl-click still opens its own page ----
+const panel = $("[data-panel]");
+async function openOrder(href) {
+  const body = $("[data-panel-body]"), wait = document.createElement("p");
+  $("[data-panel-link]").href = href;
+  wait.className = "muted"; wait.textContent = "Loading the order…";
+  body.replaceChildren(wait);
+  if (!panel.open) panel.showModal();
+  openOrder.latest = href;
+  try {
+    const r = await fetch(href), next = new DOMParser().parseFromString(await r.text(), "text/html");
+    if (openOrder.latest !== href) return;
+    const trail = next.querySelector("[data-trail]");
+    trail ? body.replaceChildren(trail) : location.assign(href);
+  } catch { wait.textContent = "Could not load the order. Check your connection and try again."; }
+}
+on("click", "[data-order]", (a, e) => {
+  if (!panel || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  if (palette.open) palette.close();
+  openOrder(a.href);
+});
+
 on("click", "a[href]", (a, e) => {
+  if (e.defaultPrevented) return;
   const same = a.origin === location.origin && a.pathname + a.search === location.pathname + location.search;
   if (a.origin === location.origin && !same && !a.hasAttribute("download") && !a.target
       && !e.ctrlKey && !e.metaKey && !e.shiftKey) page.classList.add("loading");
@@ -37,11 +61,18 @@ addEventListener("pageshow", () => page.classList.remove("loading", "menu-open")
 
 on("change", "[data-autosubmit]", el => el.form.requestSubmit());
 
-function toast(text) {
+function toast(text, undo) {
   const box = $("[data-toast]");
-  box.textContent = text; box.classList.add("on");
+  box.textContent = text;
+  if (undo) {
+    const button = document.createElement("button");
+    button.textContent = "Undo";
+    button.addEventListener("click", () => { box.classList.remove("on"); undo(); });
+    box.append(button);
+  }
+  box.classList.add("on");
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => box.classList.remove("on"), 4000);
+  toast.timer = setTimeout(() => box.classList.remove("on"), undo ? 8000 : 4000);
 }
 
 // Fetch this page again and swap in what changed, keeping the scroll position and the search text.
@@ -61,6 +92,7 @@ async function refresh() {
 function filterList(text) {
   const q = text.trim().toLowerCase(), issues = [...document.querySelectorAll(".issue")];
   issues.forEach(i => { i.hidden = !i.dataset.text.toLowerCase().includes(q); });
+  document.querySelectorAll(".group").forEach(g => { g.hidden = !g.querySelector(".issue:not([hidden])"); });
   $("[data-none]").hidden = !q || !issues.length || issues.some(i => !i.hidden);
 }
 on("input", "[data-search]", el => filterList(el.value));
@@ -77,7 +109,12 @@ on("click", "[data-resolve]", button => {
   $("[data-next]").hidden = !resolve;
   $("[data-next] span").textContent = $("[data-action]", issue).textContent;
   $("[data-note-label]").textContent = resolve ? "What did you do?" : "Why are you reopening it? (optional)";
-  $("[data-note-help]").textContent = resolve ? "Required. For example: refunded by UPI on 3 Dec, reference 4471." : "";
+  $("[data-note-help]").textContent = resolve ? "Required. Pick a start, then add the reference or the reason." : "";
+  $("[data-starts]").replaceChildren(...(resolve ? [`${issue.dataset.done || "Done"}. Reference: `, "Already corrected. Reference: ", "Not a real problem, because: "] : []).map(text => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text.split(/[.,]/)[0]; b.dataset.start = text;
+    return b;
+  }));
   $("[data-save]").textContent = resolve ? "Mark resolved" : "Reopen";
   showError(""); decide.querySelector("form").reset();
   decide.showModal(); $("#note").focus();
@@ -87,23 +124,32 @@ function showError(text) {
   text ? $("#note").setAttribute("aria-invalid", "true") : $("#note").removeAttribute("aria-invalid");
 }
 on("input", "#note", () => showError(""));
+on("click", "[data-start]", b => {
+  const note = $("#note");
+  note.value = b.dataset.start; note.focus(); note.setSelectionRange(note.value.length, note.value.length);
+  showError("");
+});
+const setStatus = (id, status, note) => call(`/api/exceptions/${id}`, {
+  method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({status, note}),
+});
 decide?.addEventListener("submit", async e => {
   e.preventDefault();
   const note = $("#note").value.trim(), save = $("[data-save]"), resolve = deciding.status === "resolved";
-  if (resolve && note.length < 5) {  // the server checks this too
-    showError(note ? "Write a little more, so the next person understands it." : "Write what you did before you resolve this problem.");
+  if (resolve && !note) {  // the server checks this too, and whether the note says enough
+    showError("Write what you did before you resolve this problem.");
     $("#note").focus();
     return;
   }
   save.disabled = true;
   try {
-    await call(`/api/exceptions/${deciding.id}`, {
-      method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({status: deciding.status, note}),
-    });
+    const {id} = deciding;
+    await setStatus(id, deciding.status, note);
     decide.close();
     await refresh();
-    toast(resolve ? "Problem resolved" : "Problem reopened");
-  } catch (err) { showError(err.message); }
+    resolve ? toast("Problem resolved", async () => {
+      try { await setStatus(id, "open", ""); await refresh(); toast("Problem reopened"); } catch (err) { toast(err.message); }
+    }) : toast("Problem reopened");
+  } catch (err) { showError(err.message); $("#note").focus(); }
   save.disabled = false;
 });
 
@@ -138,6 +184,7 @@ palette?.addEventListener("input", e => {
       if (turn !== asked) return;  // a newer search has started
       hits.replaceChildren(...orders.slice(0, 6).map(o => {
         const a = document.createElement("a"), id = document.createElement("b"), about = document.createElement("span"), total = document.createElement("strong");
+        a.dataset.order = "";
         a.href = `/orders?q=${encodeURIComponent(o.order_id)}&by=order&month=${o.month}`;
         id.textContent = o.order_id; total.textContent = "₹" + Number(o.total).toLocaleString("en-IN", {minimumFractionDigits: 2});
         about.textContent = o.problems.length ? o.problems[0].label : o.email;
@@ -200,10 +247,18 @@ $("[data-sync]")?.addEventListener("submit", async e => {
 const fileInput = $("[data-upload] input[type=file]");
 if (fileInput) {
   const chosen = () => {
-    const names = [...fileInput.files].map(f => f.name);
-    $("[data-chosen]").textContent = names.length ? `${names.length} chosen: ${names.join(", ")}` : "";
+    const files = [...fileInput.files];
+    $("[data-chosen]").replaceChildren(...files.map(f => {
+      const item = document.createElement("li");
+      item.textContent = `${f.name}, ${Math.max(1, Math.round(f.size / 1024)).toLocaleString("en-IN")} KB`;
+      return item;
+    }));
+    const button = $("[data-upload] button");
+    button.disabled = !files.length;
+    button.textContent = files.length ? `Upload ${files.length} ${files.length === 1 ? "file" : "files"} and reconcile` : "Upload and reconcile";
   };
   fileInput.addEventListener("change", chosen);
+  chosen();  // the browser may keep the files after going back
   addEventListener("dragover", e => { e.preventDefault(); page.classList.add("dragging"); });
   addEventListener("dragleave", e => { if (!e.relatedTarget) page.classList.remove("dragging"); });
   addEventListener("drop", e => {

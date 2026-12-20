@@ -29,7 +29,6 @@ Admin = Annotated[User, Depends(needs("admin"))]
 Role = Literal["viewer", "finance", "admin"]
 Password = Annotated[str, Field(min_length=10, max_length=200)]
 KEPT_ON_RESET = {"users", "settings", "activity"}
-MIN_NOTE = 5  # characters; enough to stop an empty or accidental note
 MAX_FILE = 4 * 1024 * 1024  # Vercel refuses requests over 4.5 MB
 MONEY = {"amount", "total", "net", "fees", "collected", "remitted"}
 
@@ -113,6 +112,17 @@ def reset(_: Reset, session: Db, user: Admin):
     return {"status": "cleared"}
 
 
+def unfinished(note: str) -> str:
+    """Why a note is not enough to resolve a problem, or nothing if it is fine."""
+    if len(note) < 5:
+        return "Write what was done before you resolve this problem."
+    if len(note.split()) < 2:
+        return "Write a few words, so the next person understands what was done."
+    if note.endswith(":"):
+        return "Finish the note: add the reference or the reason at the end."
+    return ""
+
+
 class NewDecision(BaseModel):
     status: Literal["open", "resolved"]
     note: str = Field("", max_length=500)
@@ -124,8 +134,8 @@ def decide(exception_id: int, decision: NewDecision, session: Db, user: Finance)
     if e is None:
         raise HTTPException(404, "No such exception")
     note = decision.note.strip()
-    if decision.status == "resolved" and len(note) < MIN_NOTE:
-        raise HTTPException(422, "Write what was done before you resolve this problem.")
+    if decision.status == "resolved" and (reason := unfinished(note)):
+        raise HTTPException(422, reason)
     session.add(Decision(month=session.get(ReconRun, e.run_id).month, issue_type=e.issue_type, order_id=e.order_id,
                          payment_id=e.payment_id, status=decision.status, note=note, made_by=user.name))
     record(session, user, "Resolved a problem" if decision.status == "resolved" else "Reopened a problem",

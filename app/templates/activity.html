@@ -1,12 +1,17 @@
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% block title %}Activity{% endblock %}
 {% block main %}
 <h1>Activity</h1>
 <p class="lead">Who changed what, newest first. The last 200 changes are shown.</p>
-{% if rows %}
-<div class="scroll card"><table>
-<thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
-<tbody>{% for a in rows %}<tr><td>{{ a.at | ist }}</td><td>{{ a.name }} <span class="muted">({{ a.username }})</span></td><td>{{ a.action }}</td><td>{{ a.detail | replace("Rs ", "₹") }}</td></tr>{% endfor %}</tbody>
-</table></div>
-{% else %}<p>Nothing has been changed yet.</p>{% endif %}
+{% for day, changes in days %}
+<section class="day">
+<h2>{{ day | day }}</h2>
+<ul class="log card">{% for a in changes %}
+  <li><span class="avatar" aria-hidden="true">{{ a.name[:1] | upper }}</span>
+  <div><p><b>{{ a.name }}</b> {{ a.action[:1] | lower }}{{ a.action[1:] }}</p>{% if a.detail %}<p class="muted">{{ a.detail | replace("Rs ", "₹") }}</p>{% endif %}</div>
+  <time title="Login ID: {{ a.username }}">{{ (a.at | ist).split(", ")[1] }}</time></li>{% endfor %}
+</ul>
+</section>
+{% else %}<div class="blank"><h2>Nothing has been changed yet</h2><p>Uploads, resolved problems and changes to settings will be listed here.</p></div>{% endfor %}
 {% endblock %}

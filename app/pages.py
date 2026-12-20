@@ -2,6 +2,7 @@
 import re
 from collections import defaultdict
 from datetime import date, datetime
+from itertools import groupby
 from typing import Annotated
 from urllib.parse import urlencode
 
@@ -17,7 +18,7 @@ from app.config import setting
 from app.db import get_session
 from app.models import Activity, Upload, User
 from app.recon.catalog import CATALOG
-from app.recon.ledger import IST
+from app.recon.ledger import IST, ist_day
 from app.recon.service import latest_run, limits, months_with_orders
 from app.search import METHODS, WAYS, Filters, find_orders, is_exact_id
 from app.templating import render
@@ -111,17 +112,22 @@ def overview(request: Request, session: Db, month: str = ""):
         run = queries.current_run(session, month)
         found = queries.exceptions(session, run)
         still_open = [e for e in found if e["status"] == "open"]
-        groups = defaultdict(lambda: {"count": 0, "open": 0, "amount": 0})
+        first = {}  # the most pressing problem of each type; the list is already in that order
+        for e in still_open:
+            first.setdefault(e["issue_type"], e)
+        groups = defaultdict(lambda: {"count": 0, "open": 0, "waiting": 0})
         for e in found:
             g = groups[e["issue_type"]]
             g["count"] += 1
-            g["amount"] += e["amount"]
-            g["open"] += e["status"] == "open"
+            if e["status"] == "open":
+                g["open"] += 1
+                g["waiting"] += e["amount"]
         context |= {"run": run, "t": run.totals, "month_name": month_name(month),
-                    "open": still_open, "urgent": sum(e["urgent"] for e in still_open), "first": still_open[:3],
+                    "open": still_open, "urgent": sum(e["urgent"] for e in still_open),
+                    "first": list(first.values())[:4],
                     "gap": run.totals["expected"] - run.totals["received"] - run.totals["in_transit"],
                     "bar": money_bar(run.totals),
-                    "groups": sorted(((CATALOG[k], k, g) for k, g in groups.items()), key=lambda x: -x[2]["amount"])}
+                    "groups": sorted(((CATALOG[k], k, g) for k, g in groups.items()), key=lambda x: -x[2]["waiting"])}
     return show(request, session, "overview.html", **context)
 
 
@@ -136,9 +142,11 @@ def exceptions_page(request: Request, session: Db, month: str = "", type: str = 
         waiting = sum(e["status"] == "open" for e in of_type)
         counts = {"open": waiting, "resolved": len(of_type) - waiting, "all": len(of_type)}
         rows = [e for e in of_type if status not in ("open", "resolved") or e["status"] == status]
-    return show(request, session, "exceptions.html", page="exceptions", month=month, months=months, rows=rows, kinds=kinds,
-                  limits=limits(session), counts=counts,
-                  type=type, status=status)
+    pressing = lambda e: e["urgent"] and e["status"] == "open"
+    urgent, rest = [e for e in rows if pressing(e)], [e for e in rows if not pressing(e)]
+    sets = [(name, part) for name, part in (("Urgent", urgent), ("Everything else" if urgent else "", rest)) if part]
+    return show(request, session, "exceptions.html", page="exceptions", month=month, months=months, sets=sets, kinds=kinds,
+                limits=limits(session), counts=counts, catalog=CATALOG, type=type, status=status)
 
 
 def day_or_none(text: str) -> date | None:
@@ -184,13 +192,15 @@ def upload_page(request: Request, session: Db):
     history = session.scalars(select(Upload).order_by(Upload.id.desc()).limit(20)).all()
     loaded = dict(session.execute(select(Upload.kind, func.max(Upload.uploaded_at)).group_by(Upload.kind)).tuples().all())
     return show(request, session, "upload.html", page="upload", history=history, files=FILES, loaded=loaded,
+                ready=sum(kind in loaded for kind, *_ in FILES),
                   this_month=f"{datetime.now(IST):%Y-%m}", connected=bool(setting("RAZORPAY_KEY_ID")))
 
 
 @router.get("/activity", dependencies=[Depends(needs("finance"))])
 def activity_page(request: Request, session: Db):
     rows = session.scalars(select(Activity).order_by(Activity.id.desc()).limit(200)).all()
-    return show(request, session, "activity.html", page="activity", rows=rows)
+    days = [(day, list(changes)) for day, changes in groupby(rows, lambda a: ist_day(a.at))]
+    return show(request, session, "activity.html", page="activity", days=days)
 
 
 @router.get("/settings", dependencies=[Depends(needs("admin"))])

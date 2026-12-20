@@ -7,6 +7,7 @@ from app.accounts import ensure_server_accounts
 from app.db import get_session, make_engine
 from app.main import app
 from app.models import Base
+from app.recon.catalog import CATALOG
 from tests.conftest import DATA, FILES
 
 OUTPUT = DATA.parents[2] / "output/exceptions.csv"
@@ -113,13 +114,17 @@ def test_resolution_survives_a_rerun(client):
     assert client.patch(f"/api/exceptions/{again['id']}", json={"status": "bogus"}).status_code == 422
 
 
-@pytest.mark.parametrize("note", ["", "    ", "ok"])
+@pytest.mark.parametrize("note", ["", "    ", "ok", "klklkmmmmmm", "Refunded the second payment. Reference: "])
 def test_a_problem_cannot_be_resolved_without_saying_what_was_done(client, note):
     e = client.get("/api/exceptions?month=2026-11&type=DUPLICATE_PAYMENT").json()[0]
     r = client.patch(f"/api/exceptions/{e['id']}", json={"status": "resolved", "note": note})
-    assert r.status_code == 422 and "Write what" in r.json()["detail"]
+    assert r.status_code == 422 and r.json()["detail"].startswith(("Write", "Finish"))
     assert client.patch(f"/api/exceptions/{e['id']}", json={"status": "resolved"}).status_code == 422
     assert client.get("/api/exceptions?month=2026-11&type=DUPLICATE_PAYMENT").json()[0]["status"] == "open"
+
+
+def test_every_problem_offers_a_start_for_the_note():
+    assert all(kind.done for kind in CATALOG.values())
 
 
 def test_trail_follows_the_money_to_the_bank(client):

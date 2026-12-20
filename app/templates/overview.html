@@ -36,7 +36,7 @@
   <div class="head"><h2>Deal with these first</h2><a class="more" href="/exceptions?month={{ month }}">See all {{ open | length }} open problems {{ icon("arrow") }}</a></div>
   <ul class="rows card">
   {% for e in first %}
-    <li><div><b>{{ e.label }}</b>{% if e.order_id %} <a href="/orders?q={{ e.order_id | urlencode }}&amp;month={{ month }}">{{ e.order_id }}</a>{% endif %}<p>{{ e.action }}</p></div><strong>{{ e.amount | inr }}</strong></li>
+    <li><div><a class="cover" href="/exceptions?month={{ month }}&amp;type={{ e.issue_type }}">{{ e.label }}</a>{% if e.urgent %} <span class="tag">Urgent</span>{% endif %}<p>{{ e.action }}{% if e.order_id %} <a data-order href="/orders?q={{ e.order_id | urlencode }}&amp;month={{ month }}">{{ e.order_id }}</a>{% endif %}</p></div><strong>{{ e.amount | inr }}</strong></li>
   {% endfor %}
   </ul>
 </section>
@@ -44,13 +44,13 @@
 
 <div class="columns">
 <section>
-  <h2>Problems by type</h2>
+  <h2>Money waiting, by problem</h2>
   {% if groups %}
   <ul class="types card">
     {% for kind, key, g in groups %}
-    <li><a href="/exceptions?month={{ month }}&amp;type={{ key }}&amp;status=all">
-      <span>{{ kind.label }} <small>{{ g.open }} of {{ g.count }} open</small></span><b>{{ g.amount | inr }}</b>
-      <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="{{ [g.amount / (groups[0][2].amount or 1) * 100, 1] | max | round(2) }}" height="1"/></svg></a></li>
+    <li><a href="/exceptions?month={{ month }}&amp;type={{ key }}{% if not g.open %}&amp;status=resolved{% endif %}">
+      <span>{{ kind.label }} <small>{% if g.open %}{{ g.open }} open{% else %}all resolved{% endif %}</small></span><b>{{ g.waiting | inr }}</b>
+      <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="{{ [g.waiting / (groups[0][2].waiting or 1) * 100, 1 if g.open else 0] | max | round(2) }}" height="1"/></svg></a></li>
     {% endfor %}
   </ul>
   {% else %}<p>No problems this month.</p>{% endif %}

@@ -8,17 +8,17 @@
 <form data-upload class="upload">
   <label class="drop">{{ icon("upload") }}<b>Drop CSV files here, or click to choose them</b>
     <input type="file" name="files" accept=".csv,text/csv" multiple required></label>
-  <p class="chosen" data-chosen aria-live="polite"></p>
-  <button class="primary">Upload and reconcile</button>
+  <ul class="chosen" data-chosen aria-live="polite" aria-label="Chosen files"></ul>
+  <button class="primary" disabled>Upload and reconcile</button>
   <p class="muted small">All together or a few at a time, up to 4.5 MB in one go. File names do not matter. Uploading a file again updates it and never counts money twice.</p>
 </form>
 <div data-results aria-live="polite"></div>
 {% else %}<p class="notice">Your login can see which files are loaded but cannot add any.</p>{% endif %}
 
-<h2 class="gap-top">The nine files</h2>
-<div class="scroll card"><table>
-<thead><tr><th>File</th><th>Where it comes from</th><th>What it proves</th><th>Last loaded</th></tr></thead>
-<tbody>{% for kind, name, source, use in files %}<tr><td><b>{{ name }}</b></td><td>{{ source }}</td><td>{{ use }}</td><td>{% if kind in loaded %}<span class="good">{{ loaded[kind] | ist }}</span>{% else %}Not loaded yet{% endif %}</td></tr>{% endfor %}</tbody>
+<h2 class="gap-top">The nine files <span class="muted">{{ ready }} of {{ files | length }} loaded</span></h2>
+<div class="scroll card"><table class="files">
+<thead><tr><th>File</th><th>What it proves</th><th>Last loaded</th></tr></thead>
+<tbody>{% for kind, name, source, use in files %}<tr><td><b>{{ name }}</b><small>From: {{ source }}</small></td><td>{{ use }}</td><td class="date">{% if kind in loaded %}<span class="good">{{ loaded[kind] | ist }}</span>{% else %}Not loaded yet{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>
 
 {% if may("finance") %}

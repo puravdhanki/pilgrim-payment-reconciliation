@@ -107,7 +107,7 @@ I built this with Claude Code. I chose the track and the direction, and it wrote
 - Before any code, I asked how it would tell payments apart when many customers pay the same amount. That question settled the main rule: match by ID, never by amount.
 - It moved on to submission steps while the app was unfinished. I told it to finish the project first.
 - The first login page was one password box. Nobody new could tell what the app was or why it existed. I asked for a page that explains itself, and that also led to a guide and the plain-word labels. Later I asked for a proper landing page in place of the guide, and a better menu and look.
-- A problem could be marked resolved with an empty note. I asked for the note to be required.
+- A problem could be marked resolved with an empty note. I asked for the note to be required. Testing it again, a string of random letters still passed, so the server now also wants a few words and refuses an unfinished note.
 - Orders could be found only by a full order or payment ID. I asked for more ways to search.
 - It had one shared password and listed that as a limitation. I asked for roles, and then for one shared account anyone can open. It also had shared order IDs, dropped rows and fixed day limits on that list, and I told it to fix them instead of writing them down.
 
