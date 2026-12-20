@@ -96,7 +96,7 @@ html.loading::before { transform: scaleX(.9); transition: transform 6s cubic-bez
 .tag { display: inline-block; font-size: .8125rem; line-height: 1.5; font-weight: 600; background: var(--warn); color: var(--warn-text); padding: 0 .5rem; border-radius: 6px; white-space: nowrap; }
 .tag.done { background: var(--soft); color: var(--good); }
 .filters { display: flex; flex-wrap: wrap; gap: .875rem; align-items: end; margin: 1rem 0; } .filters .grow { flex: 1 1 200px; } .filters label { min-width: 0; }
-.filters > *, .filters select, .filters input { max-width: 100%; } .filters label:has(select) { max-width: min(15rem, 100%); } .filters select { text-overflow: ellipsis; }
+.filters > *, .filters select, .filters input { max-width: 100%; } .filters label:has(select) { max-width: min(15rem, 100%); grid-template-columns: minmax(0, 1fr); } .filters select { text-overflow: ellipsis; }
 .tick { display: flex; align-items: center; gap: .625rem; min-height: 44px; font-size: 1rem; color: var(--ink); } .tick input { width: 20px; min-height: 20px; accent-color: var(--accent); }
 
 .money { margin-top: 1.5rem; background: var(--deep); color: #fff; border-radius: 16px; padding: 1.75rem; } .money small, .money .money-top p, .money .parts dt span { color: var(--deep-text); }
