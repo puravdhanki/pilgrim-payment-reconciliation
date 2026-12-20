@@ -210,6 +210,12 @@ on("change", "[data-finder] [name=by]", el => {
 });
 
 // ---- uploads ----
+// Show the new file list and recent uploads, and leave the upload results on the page.
+async function refreshLoaded() {
+  const r = await fetch(location.href), next = new DOMParser().parseFromString(await r.text(), "text/html");
+  const parts = "[data-fresh]", fresh = next.querySelectorAll(parts);
+  document.querySelectorAll(parts).forEach((old, i) => { if (fresh[i]) old.replaceWith(fresh[i]); });
+}
 $("[data-upload]")?.addEventListener("submit", async e => {
   e.preventDefault();
   const form = e.target, out = $("[data-results]"), button = $("button", form);
@@ -228,6 +234,7 @@ $("[data-upload]")?.addEventListener("submit", async e => {
       a.href = "/overview"; a.className = "button primary"; a.textContent = "See the result";
       line("").append(a);
     } else line("Upload the store orders file to see a result.");
+    refreshLoaded().catch(() => {});  // the upload itself worked, so a failed refresh is not an error
   } catch (err) { out.replaceChildren(); line(err.message, "error"); }
   button.disabled = false;
 });
