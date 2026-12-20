@@ -11,11 +11,13 @@ from app.ingest.service import ingest
 from app.models import Base
 from app.recon.engine import reconcile
 from app.recon.ledger import ist_day
+from app.recon.reused import separate
 from app.recon.service import load_dataset
 from app.recon.types import Dataset
 from tests.conftest import FILES
 from tests.test_november import EXPECTED
 
+PARTS = [f for f in Dataset.__dataclass_fields__ if f != "limits"]
 SHIFT = timedelta(days=-31)  # 1 November -> 1 October; the 31 October tail is empty
 
 
@@ -60,7 +62,7 @@ def test_another_month_alone(november):
 
 def test_two_months_side_by_side(november):
     old = shifted(november)
-    both = Dataset(*[getattr(old, f) + getattr(november, f) for f in Dataset.__dataclass_fields__])
+    both = Dataset(*[getattr(old, f) + getattr(november, f) for f in PARTS])
     nov, octo = reconcile(both, "2026-11"), reconcile(both, "2026-10")
     assert counts(nov) == {k: n for k, (n, _) in EXPECTED.items()}
     assert nov.totals.difference == octo.totals.difference == 0
@@ -76,7 +78,7 @@ def test_file_missing_for_the_new_month_is_a_notice(november, missing):
     """The other month's files must not make this month look complete."""
     old = shifted(november)  # October is complete; November lacks one file
     both = Dataset(*[getattr(old, f) + ([] if f == missing else getattr(november, f))
-                     for f in Dataset.__dataclass_fields__])
+                     for f in PARTS])
     result = reconcile(both, "2026-11")
     extra = counts(result) - Counter({k: n for k, (n, _) in EXPECTED.items()})
     allowed = {"DUPLICATE_PAYMENT": 4} if missing == "refunds" else {}  # refunds unknown, so still open
@@ -84,3 +86,21 @@ def test_file_missing_for_the_new_month_is_a_notice(november, missing):
     assert result.totals.difference == 0
     word = {"settlement_items": "settlement", "remittances": "COD", "refunds": "refund", "bank_lines": "bank"}[missing]
     assert any(word in n for n in result.notices), result.notices
+
+
+def test_months_that_share_order_ids_get_the_same_answers(november):
+    """Give October the very same order IDs as November. Nothing else about the answers may change."""
+    def both(old):
+        return Dataset(*[getattr(old, f) + getattr(november, f) for f in PARTS])
+
+    def same_ids(rows):
+        return [replace(x, order_id=x.order_id.removeprefix("B")) for x in rows]
+    own = shifted(november)
+    shared = replace(own, orders=same_ids(own.orders), payments=same_ids(own.payments), refunds=same_ids(own.refunds),
+                     remittances=same_ids(own.remittances))
+    for month in ("2026-10", "2026-11"):
+        a, b = reconcile(both(own), month), reconcile(separate(both(shared)), month)
+        assert a.totals == b.totals
+        assert Counter((i.issue_type, i.order_id.removeprefix("B"), i.payment_id, i.amount) for i in a.issues) \
+            == Counter((i.issue_type, i.order_id, i.payment_id, i.amount) for i in b.issues)
+        assert not any("\x1f" in i.explanation + i.order_id for i in b.issues)

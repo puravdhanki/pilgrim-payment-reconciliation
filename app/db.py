@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.config import required
-from app.models import Base
+from app.migrate import upgrade
 
 
 def make_engine(url: str) -> Engine:
@@ -26,7 +26,7 @@ def create_tables(engine: Engine) -> None:
     with engine.begin() as connection:
         if engine.dialect.name == "postgresql":  # several servers can start at the same moment
             connection.execute(text("SELECT pg_advisory_xact_lock(20261101)"))
-        Base.metadata.create_all(connection)
+        upgrade(connection)
 
 
 @lru_cache

@@ -13,7 +13,7 @@ from app.models import (BankLine, Chargeback, CodRemittance, Order, Payment, Ref
 SETTLEMENT_KEY = ("gateway", "settlement_id", "item_type", "entity_id")
 # Which table a file fills, and the columns that identify one row in it.
 TARGETS = {
-    "store_orders": (Order, ("order_id",)),
+    "store_orders": (Order, ("month", "order_id")),
     "razorpay_payments": (Payment, ("gateway", "payment_id")),
     "cashfree_payments": (Payment, ("gateway", "payment_id")),
     "refunds": (Refund, ("refund_id",)),
@@ -23,12 +23,10 @@ TARGETS = {
     "cod_remittances": (CodRemittance, ("awb", "remittance_ref")),
     "bank_statement": (BankLine, ()),  # lines carry no ID, see save_statement
 }
+# The column naming the bank transfer a payout row was part of.
+BATCH = {SettlementItem: "settlement_id", CodRemittance: "remittance_ref"}
 MAY_BE_EMPTY = {"refunds", "chargebacks"}  # a month can have none
 ATTEMPTS = 3
-
-
-class MonthClash(ParseError):
-    """The file reuses order IDs that belong to another month."""
 
 
 @dataclass
@@ -99,14 +97,24 @@ def save_statement(session: Session, rows: list[dict]) -> tuple[int, int, int]:
     return len(new), changed, len(rows) - len(new)
 
 
-def refuse_reused_order_ids(session: Session, rows: list[dict]) -> None:
-    """Order IDs must be unique across months, or one month would overwrite another."""
-    known = {order_id: t for order_id, t in session.execute(select(Order.order_id, Order.created_at))}
+def remove_dropped_rows(session: Session, model, batch: str, key: tuple, rows: list[dict]) -> int:
+    """A corrected payout file can leave a row out. Remove it here too. Returns rows removed.
+
+    Two files may each hold half of one batch, so a batch is only tidied when the file repeats
+    rows we already have for it.
+    """
+    in_file = defaultdict(set)
     for row in rows:
-        old = known.get(row["order_id"])
-        if old and f"{old.astimezone(IST):%Y%m}" != f"{row['created_at'].astimezone(IST):%Y%m}":
-            raise MonthClash(0, "", f"Order {row['order_id']} is already loaded for {old.astimezone(IST):%B %Y}. "
-                                    f"Two months cannot share order IDs. Clear all data first, then load this month.")
+        in_file[row[batch]].add(tuple(row[k] for k in key))
+    stored = defaultdict(dict)
+    for found in session.execute(select(model.id, getattr(model, batch), *(getattr(model, k) for k in key))):
+        if found[1] in in_file:
+            stored[found[1]][tuple(found[2:])] = found[0]
+    gone = [row_id for ref, have in stored.items() if have.keys() & in_file[ref]
+            for k, row_id in have.items() if k not in in_file[ref]]
+    if gone:
+        session.execute(delete(model).where(model.id.in_(gone)))
+    return len(gone)
 
 
 def merge(kind: str, key: tuple, rows: list[dict]) -> list[dict]:
@@ -127,10 +135,14 @@ def merge(kind: str, key: tuple, rows: list[dict]) -> list[dict]:
 def save(session: Session, parsed: ParsedFile) -> tuple[int, int, int]:
     if parsed.kind == "bank_statement":
         return save_statement(session, parsed.rows)
-    if parsed.kind == "store_orders":
-        refuse_reused_order_ids(session, parsed.rows)
     model, key = TARGETS[parsed.kind]
-    return upsert(session, model, key, merge(parsed.kind, key, parsed.rows))
+    rows = parsed.rows
+    if model is Order:
+        rows = [{**r, "month": f"{r['created_at'].astimezone(IST):%Y-%m}"} for r in rows]
+    rows = merge(parsed.kind, key, rows)
+    removed = remove_dropped_rows(session, model, BATCH[model], key, rows) if model in BATCH else 0
+    inserted, updated, same = upsert(session, model, key, rows)
+    return inserted, updated + removed, same
 
 
 def ingest(session: Session, filename: str, data: bytes) -> UploadResult:

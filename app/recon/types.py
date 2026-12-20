@@ -85,6 +85,14 @@ class BankLine:
     debit: int
 
 
+@dataclass(frozen=True)
+class Limits:
+    """Days allowed before money counts as late, and the size that makes a problem urgent."""
+    gateway_days: int = 3         # normal settlement is 1-2 days after capture
+    cod_days: int = 10            # agreed with the couriers
+    urgent_amount: int = 500000   # paise
+
+
 @dataclass
 class Dataset:
     orders: list[Order] = field(default_factory=list)
@@ -94,6 +102,7 @@ class Dataset:
     settlement_items: list[SettlementItem] = field(default_factory=list)
     remittances: list[CodRemittance] = field(default_factory=list)
     bank_lines: list[BankLine] = field(default_factory=list)
+    limits: Limits = Limits()
 
 
 @dataclass(frozen=True)

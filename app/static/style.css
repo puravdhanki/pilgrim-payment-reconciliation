@@ -8,9 +8,9 @@ h2 { font-size: 1.125rem; margin: 2rem 0 .5rem; }
 h3 { font-size: 1rem; margin: 0; }
 p { margin: .25rem 0 .75rem; max-width: 70ch; }
 code { font: .875em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem; padding: .75rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; padding: .75rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: .5rem; }
-nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; flex: 1; }
+nav { display: flex; flex-wrap: wrap; gap: .25rem 1.125rem; flex: 1; }
 nav a { color: var(--muted); text-decoration: none; padding: .5rem 0; border-bottom: 2px solid transparent; }
 nav a:hover { color: var(--ink); }
 nav a[aria-current] { color: var(--ink); border-color: var(--accent); }
@@ -97,6 +97,11 @@ button:disabled { opacity: .5; cursor: default; }
 [aria-invalid] { border-color: var(--bad); }
 .small { font-size: .875rem; }
 .narrow { display: none; }
+.demo { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; }
+.who { font-size: .9375rem; font-weight: 600; } .who .muted { font-weight: 400; margin-left: .25rem; }
+.banner { margin: 0; max-width: none; padding: .625rem 1.5rem; background: var(--warn); font-size: .9375rem; }
+.history summary { font-weight: 400; color: var(--muted); font-size: .9375rem; } .history ul { margin: 0 0 .5rem; }
+.row, .row form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; } .row { gap: .5rem 1.25rem; }
 @media (max-width: 900px) {
   .login main { grid-template-columns: 1fr; }
   .narrow { display: grid; gap: .5rem; }
@@ -106,7 +111,8 @@ button:disabled { opacity: .5; cursor: default; }
   main { padding: 1.5rem 1rem 3rem; }
   .top { padding: .5rem 1rem; }
   nav { order: 3; flex-basis: 100%; }
-  .top form { margin-left: auto; }
+  .who { margin-left: auto; }
+  .banner { padding: .625rem 1rem; }
   .columns { grid-template-columns: 1fr; }
   .figures { grid-template-columns: 1fr 1fr; }
   .figures div { padding: 1rem; }

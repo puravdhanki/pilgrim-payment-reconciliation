@@ -1,7 +1,7 @@
 """One function per kind of problem. Each takes the ledger and yields issues."""
 from collections.abc import Iterator
 
-from app.recon.ledger import CLAIMS_PAID, COD_GRACE_DAYS, Ledger, ist_day
+from app.recon.ledger import CLAIMS_PAID, Ledger, ist_day
 from app.recon.types import Issue
 
 
@@ -156,7 +156,7 @@ def cod(l: Ledger) -> Iterator[Issue]:
                 late = (l.as_of - ist_day(o.delivered_at)).days
                 yield Issue("COD_NOT_REMITTED", o.order_id, "", due,
                             f"Delivered on {d(ist_day(o.delivered_at))}, but the courier had not sent the {rs(due)} "
-                            f"cash after {late} days (limit {COD_GRACE_DAYS}).", due)
+                            f"cash after {late} days (limit {l.ds.limits.cod_days}).", due)
 
 
 def unknown_deduction(l: Ledger) -> Iterator[Issue]:

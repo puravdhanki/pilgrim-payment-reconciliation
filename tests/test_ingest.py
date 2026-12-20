@@ -84,12 +84,38 @@ def test_another_statement_for_overlapping_dates_is_added(session):
     assert count(session, BankLine) == 4
 
 
-def test_order_ids_reused_by_another_month_are_refused(session):
+def test_order_ids_reused_by_another_month_are_kept_apart(session):
     line = "PG1,2026-{}-05T10:00:00+05:30,a@example.com,100,prepaid,razorpay,paid,delivered,,\n"
-    ingest(session, "nov", (ORDERS + line.format("11")).encode())
-    with pytest.raises(ParseError, match="November 2026"):
-        ingest(session, "dec", (ORDERS + line.format("12")).encode())
-    assert session.scalars(select(Order)).one().created_at.month == 11
+    for month in ("11", "12", "12"):
+        ingest(session, month, (ORDERS + line.format(month)).encode())
+    assert sorted(session.scalars(select(Order.month))) == ["2026-11", "2026-12"]
+
+
+def items(session):
+    return set(session.scalars(select(SettlementItem.entity_id)))
+
+
+def test_row_dropped_from_a_corrected_settlement_is_removed(session):
+    row = "s1,payment,pay_{},1000,0,0,2026-11-05,UTR1\n"
+    ingest(session, "a", (ITEMS + row.format(1) + row.format(2)).encode())
+    r = ingest(session, "b", (ITEMS + row.format(1)).encode())
+    assert items(session) == {"pay_1"} and r.updated == 1
+
+
+def test_batch_split_between_two_files_keeps_both_halves(session):
+    row = "s1,payment,pay_{},1000,0,0,2026-11-05,UTR1\n"
+    ingest(session, "a", (ITEMS + row.format(1)).encode())
+    ingest(session, "b", (ITEMS + row.format(2)).encode())
+    assert items(session) == {"pay_1", "pay_2"}
+
+
+def test_row_dropped_from_a_corrected_cod_file_is_removed(session):
+    from app.models import CodRemittance
+    head = "courier,awb,order_id,cod_collected,remitted_amount,remittance_ref,remittance_date\n"
+    row = "Delhivery,AWB{},PG{},10,10,REM1,2026-11-05\n"
+    ingest(session, "a", (head + row.format(1, 1) + row.format(2, 2)).encode())
+    ingest(session, "b", (head + row.format(2, 2)).encode())
+    assert session.scalars(select(CodRemittance.awb)).all() == ["AWB2"]
 
 
 def test_repeated_settlement_lines_add_up(session):

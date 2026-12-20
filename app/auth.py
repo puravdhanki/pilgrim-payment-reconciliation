@@ -1,13 +1,18 @@
-"""One shared finance password, remembered in a signed cookie."""
+"""Logging in, and checking what the person may do. The session is a signed cookie."""
 import hmac
 import time
 from collections import defaultdict
+from typing import Annotated
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from sqlalchemy.orm import Session
 
-from app.config import required
+from app import accounts
+from app.config import required, setting
+from app.db import get_session
+from app.models import User
 from app.templating import render
 
 router = APIRouter(include_in_schema=False)
@@ -22,15 +27,43 @@ class NotLoggedIn(Exception):
     pass
 
 
+class NotAllowed(Exception):
+    """The person is logged in but their role does not cover this."""
+
+
 def signer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(required("SESSION_SECRET"), salt="login")
 
 
-def require_login(request: Request) -> None:
+def password_mark(user: User) -> str:
+    """Changes with the password, so a new password ends the old sessions."""
+    return user.password_hash[-12:]
+
+
+def current_user(request: Request, session: Annotated[Session, Depends(get_session)]) -> User:
+    """The account behind the cookie. Read every time, so a change of role takes effect at once."""
     try:
-        signer().loads(request.cookies.get(COOKIE, ""), max_age=MAX_AGE)
-    except BadSignature:
-        raise NotLoggedIn from None
+        saved = signer().loads(request.cookies.get(COOKIE, ""), max_age=MAX_AGE)
+        user = session.get(User, saved["id"])
+        valid = user and user.active and hmac.compare_digest(saved["mark"], password_mark(user))
+    except (BadSignature, KeyError, TypeError):
+        valid = False
+    if not valid:
+        raise NotLoggedIn
+    request.state.user = user  # the page header shows it
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def needs(role: str):
+    """A dependency that lets through this role and stronger ones."""
+    def check(user: CurrentUser) -> User:
+        if not accounts.allows(user.role, role):
+            raise NotAllowed
+        return user
+    return check
 
 
 def address_of(request: Request) -> str:
@@ -47,24 +80,31 @@ def recent_failures(address: str) -> tuple[int, int]:
     return len(failures.get(address, [])), sum(map(len, failures.values()))
 
 
+def login_form(request: Request, status_code: int = 200, **context):
+    # The demo login can only look, so the page shows it to everyone.
+    return render(request, "login.html", status_code=status_code, demo_name=accounts.DEMO,
+                  demo_password=setting("DEMO_PASSWORD"), **context)
+
+
 @router.get("/login")
 def login_page(request: Request):
-    return render(request, "login.html")
+    return login_form(request)
 
 
 @router.post("/login")
-def login(request: Request, password: str = Form("")):
+def login(request: Request, session: Annotated[Session, Depends(get_session)], username: str = Form(""),
+          password: str = Form("")):
     address = address_of(request)
     mine, everyone = recent_failures(address)
     if mine >= MAX_FAILURES or everyone >= MAX_FAILURES_OVERALL:
-        return render(request, "login.html", status_code=429,
-                      error="Too many wrong passwords. Wait five minutes and try again.")
-    if not hmac.compare_digest(password.encode(), required("APP_PASSWORD").encode()):
+        return login_form(request, 429, error="Too many wrong passwords. Wait five minutes and try again.")
+    user = accounts.find(session, username, password)
+    if user is None:
         failures[address].append(time.time())
-        return render(request, "login.html", status_code=401, error="That password is not right.")
+        return login_form(request, 401, username=username[:40], error="That login ID and password do not match.")
     response = RedirectResponse("/", 303)
-    response.set_cookie(COOKIE, signer().dumps("finance"), max_age=MAX_AGE, httponly=True, samesite="lax",
-                        secure=request.url.scheme == "https")
+    response.set_cookie(COOKIE, signer().dumps({"id": user.id, "mark": password_mark(user)}), max_age=MAX_AGE,
+                        httponly=True, samesite="lax", secure=request.url.scheme == "https")
     return response
 
 

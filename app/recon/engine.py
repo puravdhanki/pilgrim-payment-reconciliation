@@ -5,8 +5,10 @@ worked out separately, so `difference` catches any gap between them that no rule
 Problems that do not move our total, such as a credit we cannot place, need their own rule.
 """
 from collections import Counter
+from dataclasses import replace
 
 from app.recon.ledger import Ledger, month_of
+from app.recon.reused import plain
 from app.recon.rules import RULES, d, rs
 from app.recon.types import Dataset, Issue, Result, Totals
 
@@ -22,7 +24,9 @@ def reconcile(ds: Dataset, month: str) -> Result:
         return Result(month, ledger.as_of, [], Totals(), notices)
     issues = [issue for rule in RULES for issue in rule(ledger)]
     issues.sort(key=lambda i: (-i.amount, i.issue_type, i.order_id, i.payment_id))
-    return Result(month, ledger.as_of, issues, compute_totals(ledger, issues), write_notices(ledger))
+    totals, notices = compute_totals(ledger, issues), write_notices(ledger)
+    issues = [replace(i, order_id=plain(i.order_id), explanation=plain(i.explanation)) for i in issues]
+    return Result(month, ledger.as_of, issues, totals, [plain(n) for n in notices])
 
 
 def compute_totals(l: Ledger, issues: list[Issue]) -> Totals:

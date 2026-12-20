@@ -2,7 +2,7 @@
 {% block title %}Problems{% endblock %}
 {% block main %}
 <div class="head">
-  <div><h1>Problems to sort out</h1><p class="lead">{% if rows %}{{ rows | length }} {{ "problem" if rows | length == 1 else "problems" }} shown, worth {{ rows | sum(attribute="amount") | inr }}.{% endif %}</p><p class="muted">Urgent means a customer is owed money or the amount is ₹5,000 or more. Mark resolved when the next step is done.</p></div>
+  <div><h1>Problems to sort out</h1><p class="lead">{% if rows %}{{ rows | length }} {{ "problem" if rows | length == 1 else "problems" }} shown, worth {{ rows | sum(attribute="amount") | inr }}.{% endif %}</p><p class="muted">Urgent means a customer is owed money or the amount is {{ limits.urgent_amount | inr | replace(".00", "") }} or more. Mark resolved when the next step is done.</p></div>
   {% if month %}<a class="button" href="/api/exceptions.csv?month={{ month }}">Download exceptions.csv</a>{% endif %}
 </div>
 {% if not month %}<p>Upload a month's files first. <a href="/upload">Upload files</a></p>
@@ -22,13 +22,15 @@
     <strong>{{ e.amount | inr }}</strong>
   </div>
   <p>{{ e.explanation | replace("Rs ", "₹") }}</p>
-  <p class="ids">{% if e.order_id %}<span>Order <a href="/orders?q={{ e.order_id | urlencode }}">{{ e.order_id }}</a></span>{% endif %}
+  <p class="ids">{% if e.order_id %}<span>Order <a href="/orders?q={{ e.order_id | urlencode }}&amp;month={{ month }}">{{ e.order_id }}</a></span>{% endif %}
     {% if e.payment_id %}<span>Reference <code>{{ e.payment_id }}</code></span>{% endif %}</p>
   <p class="next"><b>Next step</b> {{ e.action }}</p>
-  <div class="resolve">
+  {% if e.history %}<details class="history"><summary>{{ "Resolved" if e.status == "resolved" else "Reopened" }} by {{ e.history[-1].by }} on {{ e.history[-1].at | ist }}</summary>
+  <ul>{% for h in e.history | reverse %}<li>{{ h.at | ist }}, {{ h.by }}: {{ "resolved" if h.status == "resolved" else "reopened" }}{% if h.note %}, “{{ h.note }}”{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+  {% if may("finance") %}<div class="resolve">
     <label>What did you do? (optional) <input maxlength="500" value="{{ e.note }}" data-note></label>
     <button data-resolve="{{ 'open' if e.status == 'resolved' else 'resolved' }}">{{ "Reopen" if e.status == "resolved" else "Mark resolved" }}</button>
-  </div>
+  </div>{% endif %}
 </article>
 {% else %}<p>No problems match these filters. <a href="/exceptions?month={{ month }}">Show all</a></p>{% endfor %}
 </div>

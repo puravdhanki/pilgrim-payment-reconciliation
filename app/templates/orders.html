@@ -12,6 +12,7 @@
 {% endif %}
 {% if trail %}
 <h2>{{ trail.order_id or "Payment with no order ID" }}</h2>
+{% if trail.months | length > 1 %}<p>This order ID was used in {{ trail.months | length }} months. {% for m in trail.months %}{% if m == trail.month %}<b>{{ month_name(m) }}</b>{% else %}<a href="/orders?q={{ trail.order_id | urlencode }}&amp;month={{ m }}">{{ month_name(m) }}</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% for e in trail.issues %}<p class="notice"><b>{{ e.label }}, {{ e.amount | inr }}.</b> {{ e.explanation | replace("Rs ", "₹") }}</p>{% endfor %}
 {% if trail.order and not trail.issues %}<p class="notice fine"><b>No problem found with this order.</b></p>{% endif %}
 <ol class="trail">

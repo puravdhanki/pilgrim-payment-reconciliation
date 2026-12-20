@@ -13,9 +13,7 @@ from app.recon.types import BankLine, Dataset, Order, Payment, Refund, Settlemen
 IST = timezone(timedelta(hours=5, minutes=30))
 CLAIMS_PAID = {"paid", "refunded", "partially_refunded"}
 RETURNED = {"rto", "returned", "cancelled", "undelivered"}
-GATEWAY_GRACE_DAYS = 3   # normal settlement is 1-2 days after capture
 BANK_GRACE_DAYS = 1      # a payout can reach the bank the next day
-COD_GRACE_DAYS = 10      # agreed with the couriers
 SETTLEMENT_LAG = {"razorpay": 2, "cashfree": 1}
 STRAY_SHARE = 0.05
 CHECKOUT_TIME = timedelta(minutes=30)  # an order and its payment can straddle midnight
@@ -228,7 +226,7 @@ class Ledger:
         taken = ist_day(p.created_at)
         return (p.gateway in self.settled_gateways
                 and taken + timedelta(days=SETTLEMENT_LAG.get(p.gateway, 1)) <= self.settled_up_to[p.gateway]
-                and (self.as_of - taken).days > GATEWAY_GRACE_DAYS)
+                and (self.as_of - taken).days > self.ds.limits.gateway_days)
 
     def agreed_fees(self, p: Payment) -> int:
         """Webhooks carry no fee, so fall back to what the settlement charged."""
@@ -306,7 +304,7 @@ class Ledger:
         """Late, and the courier's file reaches far enough to have shown the money."""
         if o.delivered_at is None or self.remitted_up_to is None:
             return False
-        due_by = ist_day(o.delivered_at) + timedelta(days=COD_GRACE_DAYS)
+        due_by = ist_day(o.delivered_at) + timedelta(days=self.ds.limits.cod_days)
         return self.as_of > due_by and self.remitted_up_to >= due_by
 
     def cod_gap(self, o: Order) -> tuple[int, int]:

@@ -35,9 +35,8 @@ CATALOG = {
     "UNMATCHED_BANK_CREDIT": Kind("Bank credit nobody can place", "Ask the sender which settlement it belongs to."),
     "PAID_ORDER_STILL_PENDING": Kind("Paid but order still pending", "Mark the order paid and ship it."),
 }
-LARGE = 5_000_00  # paise
 
 
-def is_urgent(issue_type: str, amount: int) -> bool:
+def is_urgent(issue_type: str, amount: int, large: int) -> bool:
     """Urgent: a customer is waiting for their money, or the sum is large."""
-    return CATALOG[issue_type].customer_owed or amount >= LARGE
+    return CATALOG[issue_type].customer_owed or amount >= large

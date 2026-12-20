@@ -29,8 +29,10 @@ class Base(DeclarativeBase):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (UniqueConstraint("month", "order_id"),)  # a store may restart its numbering
     id: Mapped[int] = mapped_column(primary_key=True)
-    order_id: Mapped[str] = mapped_column(unique=True)
+    month: Mapped[str]  # YYYY-MM in India time
+    order_id: Mapped[str]
     created_at: Mapped[datetime]
     customer_email: Mapped[str]
     total: Mapped[int]
@@ -162,14 +164,43 @@ class ExceptionRow(Base):
     explanation: Mapped[str] = mapped_column(Text)
 
 
-class Resolution(Base):
-    """Finance's decision on an exception. Kept apart from runs so re-running never loses it."""
-    __tablename__ = "resolutions"
-    __table_args__ = (UniqueConstraint("issue_type", "order_id", "payment_id"),)
+class Decision(Base):
+    """What finance decided about a problem. Rows are only ever added; the newest one counts."""
+    __tablename__ = "decisions"
     id: Mapped[int] = mapped_column(primary_key=True)
+    month: Mapped[str] = mapped_column(index=True)
     issue_type: Mapped[str]
     order_id: Mapped[str]
     payment_id: Mapped[str]
     status: Mapped[str]  # open | resolved
     note: Mapped[str] = mapped_column(Text)
-    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+    made_by: Mapped[str]
+    made_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    role: Mapped[str]  # viewer | finance | admin
+    password_hash: Mapped[str]
+    active: Mapped[bool] = mapped_column(default=True)
+    from_server: Mapped[bool] = mapped_column(default=False)  # password comes from an environment variable
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Activity(Base):
+    __tablename__ = "activity"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str]
+    name: Mapped[str]
+    action: Mapped[str]
+    detail: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    name: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[int]

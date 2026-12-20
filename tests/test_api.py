@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import auth
+from app.accounts import ensure_server_accounts
 from app.db import get_session, make_engine
 from app.main import app
 from app.models import Base
@@ -16,8 +17,11 @@ def env():
     mp = pytest.MonkeyPatch()
     mp.setenv("APP_PASSWORD", "test-password")
     mp.setenv("SESSION_SECRET", "test-session-secret")
+    mp.setenv("DEMO_PASSWORD", "demo-password")
     engine = make_engine("sqlite://")
     Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        ensure_server_accounts(s)
 
     def override():
         with Session(engine) as s:
@@ -30,10 +34,16 @@ def env():
     mp.undo()
 
 
+def login(username, password):
+    c = TestClient(app)
+    data = {"username": username, "password": password}
+    assert c.post("/login", data=data, follow_redirects=False).status_code == 303
+    return c
+
+
 @pytest.fixture(scope="module")
 def client(env):
-    c = TestClient(app)
-    assert c.post("/login", data={"password": "test-password"}, follow_redirects=False).status_code == 303
+    c = login("admin", "test-password")
     files = [("files", (f.name, f.read_bytes(), "text/csv")) for f in FILES]
     body = c.post("/api/uploads", files=files).json()
     assert all(r["ok"] for r in body["files"]) and len(body["files"]) == 9
@@ -169,8 +179,7 @@ def test_upload_page_lists_all_nine_files(client):
 
 
 def test_exceptions_filter_by_status(client):
-    assert "Mark resolved" not in client.get("/exceptions?month=2026-11&status=resolved").text.split("<main>")[1] \
-        .replace("Mark resolved when", "")
+    assert "data-resolve" not in client.get("/exceptions?month=2026-11&status=open&type=NOTHING").text
     assert client.get("/exceptions?month=2026-11&status=open").text.count("<article") >= 50
 
 
@@ -209,19 +218,111 @@ def test_event_saved_during_a_run_is_not_missed(client, monkeypatch):
         s.commit()
 
 
+# ---- accounts and roles ----
+
+@pytest.fixture(scope="module")
+def demo(client):
+    return login("demo", "demo-password")
+
+
+def test_demo_login_is_shown_and_can_look_at_everything(demo):
+    page = TestClient(app).get("/login").text
+    assert "demo-password" in page and "Open the demo" in page
+    for path in ("/", "/exceptions", "/orders?q=PG102291", "/upload", "/guide", "/api/exceptions.csv?month=2026-11"):
+        assert demo.get(path).status_code == 200
+    page = demo.get("/exceptions").text + demo.get("/upload").text
+    assert not any(form in page for form in ("data-resolve", "data-upload", "data-sync", "data-reset"))
+
+
+CHANGES = [("post", "/api/uploads", {"files": [("files", ("x.csv", b"a", "text/csv"))]}),
+           ("post", "/api/runs?month=2026-11", {}), ("post", "/api/sync/razorpay?month=2026-11", {}),
+           ("patch", "/api/exceptions/1", {"json": {"status": "resolved"}})]
+ADMIN_ONLY = [("post", "/api/reset", {"json": {"confirm": "DELETE"}}),
+              ("post", "/api/accounts", {"json": {"username": "eve", "name": "Eve", "role": "admin", "password": "x" * 12}}),
+              ("patch", "/api/accounts/1", {"json": {"role": "admin"}}),
+              ("put", "/api/limits", {"json": {"gateway_days": 1, "cod_days": 1, "urgent_rupees": 1}})]
+
+
+@pytest.mark.parametrize("method,path,body", CHANGES + ADMIN_ONLY)
+def test_demo_cannot_change_anything(demo, method, path, body):
+    r = demo.request(method, path, **body)
+    assert r.status_code == 403 and "demo login" in r.json()["detail"]
+
+
+def test_every_api_change_needs_a_role(demo):
+    """A new route that forgets its role check fails here."""
+    tested = {(m, p.split("?")[0]) for m, p, _ in CHANGES + ADMIN_ONLY}
+    tested = {(m, "/".join("*" if part.isdigit() else part for part in p.split("/"))) for m, p in tested}
+    import re
+    paths = app.openapi()["paths"]
+    found = {(m, re.sub(r"{\w+}", "*", p)) for p, methods in paths.items() for m in methods
+             if m != "get" and p.startswith("/api")}
+    assert found == tested
+
+
+def test_finance_can_resolve_but_not_manage(client):
+    r = client.post("/api/accounts", json={"username": "asha", "name": "Asha", "role": "finance", "password": "a-long-password"})
+    assert r.status_code == 201
+    asha = login("asha", "a-long-password")
+    for method, path, body in ADMIN_ONLY:
+        assert asha.request(method, path, **body).status_code == 403
+    assert asha.get("/settings").status_code == 403 and client.get("/settings").status_code == 200
+    e = asha.get("/api/exceptions?month=2026-11&type=AMOUNT_MISMATCH").json()[0]
+    asha.patch(f"/api/exceptions/{e['id']}", json={"status": "resolved", "note": "Discount typed wrong"})
+    client.patch(f"/api/exceptions/{e['id']}", json={"status": "open", "note": ""})
+    e = next(x for x in asha.get("/api/exceptions?month=2026-11").json() if x["id"] == e["id"])
+    assert e["status"] == "open"
+    assert [(h["by"], h["status"]) for h in e["history"]] == [("Asha", "resolved"), ("Admin", "open")]
+    assert "Discount typed wrong" in asha.get("/activity").text
+    assert "Reopened by Admin" in client.get("/exceptions?month=2026-11").text
+
+
+def test_turning_a_login_off_or_changing_its_password_ends_its_session(client):
+    made = client.post("/api/accounts", json={"username": "ravi", "name": "Ravi", "role": "viewer", "password": "first-password"}).json()
+    ravi = login("ravi", "first-password")
+    assert ravi.get("/api/months").status_code == 200
+    client.patch(f"/api/accounts/{made['id']}", json={"password": "second-password"})
+    assert ravi.get("/api/months").status_code == 401
+    ravi = login("ravi", "second-password")
+    client.patch(f"/api/accounts/{made['id']}", json={"active": False})
+    assert ravi.get("/api/months").status_code == 401
+    assert TestClient(app).post("/login", data={"username": "ravi", "password": "second-password"}).status_code == 401
+
+
+def test_account_rules(client):
+    new = {"username": "meera", "name": "Meera", "role": "viewer", "password": "a-long-password"}
+    assert client.post("/api/accounts", json=new | {"password": "short"}).status_code == 422
+    assert client.post("/api/accounts", json=new | {"role": "owner"}).status_code == 422
+    assert client.post("/api/accounts", json=new | {"username": "admin"}).status_code == 409
+    assert client.patch("/api/accounts/1", json={"active": False}).status_code == 400  # set on the server
+
+
+def test_changed_limits_are_used_at_once(client):
+    before = client.get("/api/summary?month=2026-11").json()
+    r = client.put("/api/limits", json={"gateway_days": 3, "cod_days": 60, "urgent_rupees": 5000})
+    assert r.status_code == 200
+    after = client.get("/api/summary?month=2026-11").json()
+    assert after["exceptions"] == before["exceptions"] - 10  # the ten late COD parcels are within 60 days
+    assert after["totals"]["difference"] == "0.00"
+    client.put("/api/limits", json={"gateway_days": 3, "cod_days": 10, "urgent_rupees": 5000})
+    assert client.get("/api/summary?month=2026-11").json()["totals"] == before["totals"]
+
+
 def test_clear_all_data_needs_the_typed_word(client):  # keep last: it empties the database
     assert client.post("/api/reset", json={"confirm": "yes"}).status_code == 422
     assert client.get("/api/months").json() == ["2026-11"]
     assert client.post("/api/reset", json={"confirm": "DELETE"}).status_code == 200
     assert client.get("/api/months").json() == []
+    assert client.get("/settings").status_code == 200  # logins survive
 
 
-def test_refused_orders_file_stops_the_rest_of_the_upload(client):
+def test_same_order_id_in_two_months_shows_both(client):
     head = ("order_id,created_at,customer_email,total,payment_method,gateway,financial_status,delivery_status,"
             "delivered_at,tags\n")
-    row = "PG1,2026-{}-05T10:00:00+05:30,a@example.com,100,prepaid,razorpay,paid,delivered,,\n"
-    refunds = next(f for f in FILES if f.name == "refunds.csv")
-    client.post("/api/uploads", files=[("files", ("nov.csv", (head + row.format("11")).encode(), "text/csv"))])
-    body = client.post("/api/uploads", files=[("files", ("refunds.csv", refunds.read_bytes(), "text/csv")),
-                                              ("files", ("dec.csv", (head + row.format("12")).encode(), "text/csv"))]).json()
-    assert [f["ok"] for f in body["files"]] == [False, False]
+    row = "PG1,2026-{}-05T10:00:00+05:30,a@example.com,{},prepaid,razorpay,paid,delivered,,\n"
+    files = [("files", (m, (head + row.format(m, total)).encode(), "text/csv")) for m, total in (("11", 100), ("12", 250))]
+    body = client.post("/api/uploads", files=files).json()
+    assert [f["ok"] for f in body["files"]] == [True, True] and body["months"] == ["2026-12", "2026-11"]
+    assert client.get("/api/orders/PG1/trail").json()["order"]["total"] == "250.00"
+    assert client.get("/api/orders/PG1/trail?month=2026-11").json()["order"]["total"] == "100.00"
+    assert "used in 2 months" in client.get("/orders?q=PG1").text

@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
+from app.accounts import allows
 from app.recon.ledger import IST
 
 templates = Jinja2Templates(Path(__file__).parent / "templates")
@@ -34,4 +35,6 @@ templates.env.filters |= {"inr": inr, "ist": ist, "day": day}
 
 
 def render(request: Request, name: str, status_code: int = 200, **context):
+    user = getattr(request.state, "user", None)
+    context |= {"user": user, "may": lambda role: user is not None and allows(user.role, role)}
     return templates.TemplateResponse(request, name, context, status_code=status_code)

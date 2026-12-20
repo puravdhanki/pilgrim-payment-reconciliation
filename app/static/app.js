@@ -97,3 +97,20 @@ $("[data-show-password]")?.addEventListener("click", e => {
   e.target.textContent = show ? "Hide" : "Show";
   field.focus();
 });
+
+// Settings forms: send the fields as JSON, then show the saved page.
+document.querySelectorAll("[data-send]").forEach(form => form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const message = $("[data-message]"), button = $("button", form);
+  const body = Object.fromEntries([...new FormData(form)].map(([name, value]) =>
+    [name, form.elements[name].type === "number" ? Number(value) : name === "active" ? value === "true" : value]));
+  button.disabled = true;
+  try {
+    await call(form.dataset.url, {method: form.dataset.send, headers: {"Content-Type": "application/json"},
+                                  body: JSON.stringify(body)});
+    location.reload();
+  } catch (err) {
+    message.textContent = err.message; message.hidden = false; button.disabled = false;
+    message.scrollIntoView({block: "center"});
+  }
+}));

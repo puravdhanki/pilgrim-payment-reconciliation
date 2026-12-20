@@ -15,11 +15,15 @@
   <li><b><a href="/orders">Look up an order</a></b> when a customer, gateway or courier asks about it.</li>
 </ol>
 
+<h2>Who can do what</h2>
+<ul>{% for role, meaning in roles.items() %}<li><b>{{ role | title }}</b>: {{ meaning }}</li>{% endfor %}</ul>
+<p>Every change is kept in the activity list with the person's name.</p>
+
 <h2>How it decides</h2>
 <ul>
   <li>Payments are matched by their IDs, never by amount, because many customers pay the same amount.</li>
   <li>Money counts as received only when it appears in the bank statement.</li>
-  <li>Recent money counts as on its way, not missing. Gateways get {{ gateway_days }} days and couriers get {{ cod_days }} days after delivery.</li>
+  <li>Recent money counts as on its way, not missing. Gateways get {{ limits.gateway_days }} days and couriers get {{ limits.cod_days }} days after delivery.</li>
   <li>Live gateway messages are accepted only if their signature is correct. Repeats are ignored.</li>
 </ul>
 

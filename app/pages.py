@@ -9,16 +9,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import queries
-from app.auth import require_login
+from app.accounts import ROLES
+from app.auth import current_user, needs
 from app.config import setting
 from app.db import get_session
-from app.models import Upload
+from app.models import Activity, Upload, User
 from app.recon.catalog import CATALOG
-from app.recon.ledger import COD_GRACE_DAYS, GATEWAY_GRACE_DAYS, IST
-from app.recon.service import months_with_orders
+from app.recon.ledger import IST
+from app.recon.service import limits, months_with_orders
 from app.templating import render
 
-router = APIRouter(dependencies=[Depends(require_login)], include_in_schema=False)
+router = APIRouter(dependencies=[Depends(current_user)], include_in_schema=False)
 Db = Annotated[Session, Depends(get_session)]
 
 FILES = [  # kind, name, where finance gets it, what it proves
@@ -99,25 +100,27 @@ def exceptions_page(request: Request, session: Db, month: str = "", type: str = 
         rows = [e for e in everything if (not type or e["issue_type"] == type)
                 and (status not in ("open", "resolved") or e["status"] == status)]
     return render(request, "exceptions.html", page="exceptions", month=month, months=months, rows=rows, kinds=kinds,
+                  limits=limits(session),
                   type=type, status=status)
 
 
 @router.get("/orders")
-def orders_page(request: Request, session: Db, q: str = ""):
-    trail = queries.trail(session, q) if q.strip() else None
+def orders_page(request: Request, session: Db, q: str = "", month: str = ""):
+    trail = queries.trail(session, q, month) if q.strip() else None
     examples = []
     if not trail:
-        month, _ = choose(session, "")
-        found = queries.exceptions(session, queries.current_run(session, month)) if month else []
+        latest, _ = choose(session, "")
+        found = queries.exceptions(session, queries.current_run(session, latest)) if latest else []
         by_type = {e["issue_type"]: e for e in reversed(found) if e["order_id"]}  # the largest of each type
         examples = sorted(by_type.values(), key=lambda e: -e["amount"])[:4]
-    return render(request, "orders.html", page="orders", q=q, trail=trail, examples=examples)
+    return render(request, "orders.html", page="orders", q=q, trail=trail, examples=examples,
+                  month_name=month_name)
 
 
 @router.get("/guide")
-def guide(request: Request):
+def guide(request: Request, session: Db):
     return render(request, "guide.html", page="guide", catalog=CATALOG, words=WORDS,
-                  gateway_days=GATEWAY_GRACE_DAYS, cod_days=COD_GRACE_DAYS)
+                  limits=limits(session), roles=ROLES)
 
 
 @router.get("/upload")
@@ -126,3 +129,15 @@ def upload_page(request: Request, session: Db):
     loaded = dict(session.execute(select(Upload.kind, func.max(Upload.uploaded_at)).group_by(Upload.kind)).tuples().all())
     return render(request, "upload.html", page="upload", history=history, files=FILES, loaded=loaded,
                   this_month=f"{datetime.now(IST):%Y-%m}", connected=bool(setting("RAZORPAY_KEY_ID")))
+
+
+@router.get("/activity", dependencies=[Depends(needs("finance"))])
+def activity_page(request: Request, session: Db):
+    rows = session.scalars(select(Activity).order_by(Activity.id.desc()).limit(200)).all()
+    return render(request, "activity.html", page="activity", rows=rows)
+
+
+@router.get("/settings", dependencies=[Depends(needs("admin"))])
+def settings_page(request: Request, session: Db):
+    people = session.scalars(select(User).order_by(User.id)).all()
+    return render(request, "settings.html", page="settings", people=people, roles=ROLES, limits=limits(session))

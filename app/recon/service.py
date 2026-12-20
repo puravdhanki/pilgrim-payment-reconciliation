@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.recon import types
 from app.recon.engine import reconcile
-from app.recon.ledger import IST
+from app.recon.reused import separate
 
 SOURCES = {
     "orders": (types.Order, models.Order),
@@ -29,13 +29,19 @@ def load_dataset(session: Session) -> types.Dataset:
     for name, (kind, model) in SOURCES.items():
         columns = [getattr(model, f.name) for f in fields(kind)]
         lists[name] = [kind(*row) for row in session.execute(select(*columns).order_by(model.id))]
-    return types.Dataset(**lists)
+    return separate(types.Dataset(**lists, limits=limits(session)))
+
+
+def limits(session: Session) -> types.Limits:
+    return types.Limits(**{s.name: s.value for s in session.scalars(select(models.Setting))})
 
 
 def inputs_loaded(session: Session) -> str:
-    """Changes whenever a file, an API fetch or a webhook has been saved."""
+    """Changes whenever a file, an API fetch, a webhook or a day limit has been saved."""
     uploads = session.scalar(select(func.max(models.Upload.id))) or 0
-    return f"{uploads}:{session.scalar(select(func.count()).select_from(models.WebhookEvent))}"
+    events = session.scalar(select(func.count()).select_from(models.WebhookEvent))
+    days = limits(session)
+    return f"{uploads}:{events}:{days.gateway_days}:{days.cod_days}"
 
 
 def run_month(session: Session, month: str) -> int:
@@ -62,8 +68,7 @@ def latest_run(session: Session, month: str) -> models.ReconRun | None:
 
 
 def months_with_orders(session: Session) -> list[str]:
-    times = session.scalars(select(models.Order.created_at))
-    return sorted({f"{t.astimezone(IST):%Y-%m}" for t in times}, reverse=True)
+    return list(session.scalars(select(models.Order.month).distinct().order_by(models.Order.month.desc())))
 
 
 def rupees(paise: int) -> str:

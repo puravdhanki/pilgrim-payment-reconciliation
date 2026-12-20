@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+<p class="error" role="alert" data-message hidden></p>
+
+<h2>When money counts as late</h2>
+<p>Until these days pass, unpaid money shows as on its way. After them it shows as a problem. Saving works out every month again.</p>
+<form class="filters" data-send="PUT" data-url="/api/limits">
+  <label>Days for a gateway to pay <input type="number" name="gateway_days" min="1" max="30" value="{{ limits.gateway_days }}" required></label>
+  <label>Days for a courier to pay, after delivery <input type="number" name="cod_days" min="1" max="60" value="{{ limits.cod_days }}" required></label>
+  <label>Urgent from this many rupees <input type="number" name="urgent_rupees" min="1" max="10000000" value="{{ limits.urgent_amount // 100 }}" required></label>
+  <button class="primary">Save limits</button>
+</form>
+
+<h2>Logins</h2>
+<ul>{% for role, meaning in roles.items() %}<li><b>{{ role | title }}</b>: {{ meaning }}</li>{% endfor %}</ul>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th><th>Change</th></tr></thead>
+<tbody>{% for p in people %}<tr>
+  <td>{{ p.name }}</td><td><code>{{ p.username }}</code></td><td>{{ p.role | title }}</td>
+  <td>{% if p.active %}<span class="good">On</span>{% else %}<span class="bad">Off</span>{% endif %}</td>
+  <td>{% if p.from_server %}<span class="muted">Set on the server</span>{% else %}
+    <div class="row">
+    <form data-send="PATCH" data-url="/api/accounts/{{ p.id }}"><label>Role <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == p.role %}selected{% endif %}>{{ r | title }}</option>{% endfor %}</select></label><button aria-label="Save the role of {{ p.name }}">Save</button></form>
+    <form data-send="PATCH" data-url="/api/accounts/{{ p.id }}"><label>New password <input type="password" name="password" minlength="10" autocomplete="new-password" required></label><button aria-label="Set a new password for {{ p.name }}">Set</button></form>
+    <form data-send="PATCH" data-url="/api/accounts/{{ p.id }}"><input type="hidden" name="active" value="{{ 'false' if p.active else 'true' }}"><button aria-label="Turn {{ 'off' if p.active else 'on' }} the login of {{ p.name }}">Turn {{ "off" if p.active else "on" }}</button></form>
+    </div>{% endif %}</td>
+</tr>{% endfor %}</tbody>
+</table></div>
+
+<h2>Add a login</h2>
+<form class="filters" data-send="POST" data-url="/api/accounts">
+  <label>Name <input name="name" maxlength="60" required></label>
+  <label>Login ID <input name="username" pattern="[a-z0-9][a-z0-9._\-]{2,29}" title="3 to 30 small letters, numbers, dots or dashes" autocapitalize="none" autocomplete="off" required></label>
+  <label>Role <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == "finance" %}selected{% endif %}>{{ r | title }}</option>{% endfor %}</select></label>
+  <label>Password, at least 10 characters <input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
+  <button class="primary">Add login</button>
+</form>
+{% endblock %}
